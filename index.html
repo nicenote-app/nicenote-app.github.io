@@ -46,6 +46,9 @@ body:not(.edit) .draw{pointer-events:none}
 #col.single .page{display:none}
 #col.single .page.curp{display:block}
 #empty{color:#fff;text-align:center;margin-top:120px;font-size:15px;padding:0 20px;line-height:1.8}
+/* 1ページずつ表示のときの、動かせる「戻る・進む」ボタン */
+.fbtn{display:none;position:fixed;z-index:15;width:56px;height:56px;border-radius:50%;padding:0;font-size:24px;line-height:56px;text-align:center;background:rgba(32,96,224,.85);color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.4);touch-action:none}
+.fbtn.drag{background:rgba(240,138,0,.9)}
 /* メニュー */
 #menu{display:none;position:fixed;top:48px;left:6px;width:260px;background:#fff;border-radius:10px;box-shadow:0 2px 14px rgba(0,0,0,.5);z-index:40;overflow:hidden}
 .mi{display:block;width:100%;box-sizing:border-box;text-align:left;padding:13px 16px;font-size:16px;background:#fff;border-radius:0;border-bottom:1px solid #eee;color:#000}
@@ -150,6 +153,8 @@ body.dark .cell.sel{background:#34507a}
   <span class="tg og" data-for="pen hl shape eraser lasso"><span class="lbl" id="wLbl">太さ</span><input type="range" id="rWidth" min="1" max="24" step="0.5" value="2.5" oninput="widthPx=Number(this.value);applySel('w')" onchange="applySelDone()"></span>
   <span class="tg og" data-for="text lasso"><span class="lbl">文字の大きさ</span><input type="range" id="rText" min="10" max="60" step="1" value="18" oninput="textPx=Number(this.value);applySel('t')" onchange="applySelDone()"></span>
 </div>
+<button class="fbtn" id="fPrev" aria-label="前のページ">◀</button>
+<button class="fbtn" id="fNext" aria-label="次のページ">▶</button>
 <div id="stage">
   <div id="empty">左上のメニュー（≡）から<br>「PDFを追加」または「白紙ページを追加」を選んでください</div>
   <div id="col"></div>
@@ -310,6 +315,7 @@ function renderSettings() {
     '<h3>表示</h3>' +
     '<button onclick="setPref(\'dark\')">ダークモード：' + (prefs.dark ? 'オン' : 'オフ') + '</button>' +
     '<button onclick="setPref(\'bottom\')">ツールバーの位置：' + (prefs.bottom ? '下' : '上') + '</button>' +
+    '<button onclick="prefs.fpos=null;placeFloat();scheduleSave()">戻る・進むボタンの位置を元に戻す</button>' +
     '<h3>手のひら防止</h3>' +
     '<select onchange="prefs.palm=this.value;scheduleSave()">' + [['off', 'オフ'], ['palm', 'オン（書いている間、手や大きなタッチを無視）'], ['pencil', 'Apple Pencilでだけ書く（指はスクロール）']].map(function (o) {
       return '<option value="' + o[0] + '"' + (prefs.palm === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
@@ -735,7 +741,7 @@ stage.addEventListener('scroll', function () {
   clearTimeout(visTimer);
   visTimer = setTimeout(updateVisible, 80);
 }, { passive: true });
-window.addEventListener('resize', function () { layout(); });
+window.addEventListener('resize', function () { layout(); placeFloat(); });
 function updateInfo() {
   document.getElementById('info').textContent = items.length ? (cur + 1) + ' / ' + items.length : '-';
 }
@@ -747,7 +753,53 @@ function scrollToPage(i) {
   updateVisible();
 }
 // 表示の切り替え：縦スクロール ⇔ 1ページずつ
+// 動かせる「戻る・進む」ボタン：タップでページ移動、長めに押してからドラッグで好きな場所へ
+function placeFloat() {
+  var show = (prefs.view === 'single');
+  [['fPrev', 0.02, 0.5], ['fNext', 0.98, 0.5]].forEach(function (d) {
+    var el = document.getElementById(d[0]);
+    el.style.display = show ? 'block' : 'none';
+    var pos = (prefs.fpos && prefs.fpos[d[0]]) || [d[1], d[2]]; // 画面に対する割合で保存
+    var x = Math.max(0, Math.min(window.innerWidth - 56, pos[0] * window.innerWidth - 28));
+    var y = Math.max(0, Math.min(window.innerHeight - 56, pos[1] * window.innerHeight - 28));
+    el.style.left = x + 'px'; el.style.top = y + 'px';
+  });
+}
+function setupFloat(id, dir) {
+  var el = document.getElementById(id), st = null;
+  function pt(e) { var t = e.touches ? (e.touches[0] || e.changedTouches[0]) : e; return [t.clientX, t.clientY]; }
+  function down(e) { e.preventDefault(); var p = pt(e); st = { x: p[0], y: p[1], moved: false }; }
+  function move(e) {
+    if (!st) return;
+    e.preventDefault();
+    var p = pt(e);
+    if (!st.moved && Math.hypot(p[0] - st.x, p[1] - st.y) < 10) return; // 少し動かしたら移動モード
+    st.moved = true; el.className = 'fbtn drag';
+    el.style.left = Math.max(0, Math.min(window.innerWidth - 56, p[0] - 28)) + 'px';
+    el.style.top = Math.max(0, Math.min(window.innerHeight - 56, p[1] - 28)) + 'px';
+  }
+  function up(e) {
+    if (!st) return;
+    e.preventDefault();
+    if (st.moved) {
+      el.className = 'fbtn';
+      prefs.fpos = prefs.fpos || {};
+      prefs.fpos[id] = [(parseFloat(el.style.left) + 28) / window.innerWidth, (parseFloat(el.style.top) + 28) / window.innerHeight];
+      scheduleSave();
+    } else go(dir);
+    st = null;
+  }
+  el.addEventListener('touchstart', down, { passive: false });
+  el.addEventListener('touchmove', move, { passive: false });
+  el.addEventListener('touchend', up, { passive: false });
+  el.addEventListener('touchcancel', function () { st = null; el.className = 'fbtn'; });
+  el.addEventListener('mousedown', down);
+  window.addEventListener('mousemove', move);
+  window.addEventListener('mouseup', up);
+}
+setupFloat('fPrev', -1); setupFloat('fNext', 1);
 function applyView() {
+  placeFloat();
   col.className = (prefs.view === 'single') ? 'single' : '';
   document.getElementById('bView').textContent = (prefs.view === 'single') ? '表示：1ページずつ（押すと縦スクロール）' : '表示：縦スクロール（押すと1ページずつ）';
 }
