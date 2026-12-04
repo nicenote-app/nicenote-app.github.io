@@ -130,6 +130,14 @@ body.dark .cell.sel{background:#34507a}
     <option value="area">触れた所だけ消す</option>
     <option value="hl">蛍光ペンだけ消す</option>
   </select></span>
+  <span class="tg og" data-for="shape"><select id="shapeKind" onchange="shapeKind=this.value">
+    <option value="line">直線</option>
+    <option value="arrow">矢印</option>
+    <option value="rect">四角</option>
+    <option value="ellipse">丸</option>
+    <option value="tri">三角</option>
+    <option value="auto">手書きを自動で整える</option>
+  </select><span class="lbl">指でなぞって描く</span><span class="sep"></span></span>
   <span class="tg og" data-for="lasso">
     <button onclick="selDelete()">削除</button>
     <button onclick="selCopy()">コピー</button>
@@ -214,7 +222,7 @@ var prefs = { custom: [], palm: 'off', view: 'scroll', dark: false, bottom: fals
 var cur = 0, zoomI = 0;
 var mode = 'read';
 var tool = 'pen', eraseMode = 'stroke', color = '#000000', hlColor = '#ffff00';
-var widthPx = 2.5, textPx = 18;
+var widthPx = 2.5, textPx = 18, shapeKind = 'line';
 var current = null, displayW = 1, displayH = 1, dctx = null, saveTimer = null;
 var sel = null, lassoPts = null, moving = null, scaling = null, cropping = null, clipboard = null, selSnap = false;
 var selPages = {}, panelToken = 0, thumbBase = {};
@@ -1053,6 +1061,31 @@ function densify(out, a, b) {
   var n = Math.max(2, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 6));
   for (var i = 0; i <= n; i++) out.push([a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n]);
 }
+// 始点 a から終点 b までドラッグして作る図形（座標はピクセル）
+function shapePts(kind, a, b) {
+  var out = [], i;
+  var x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]);
+  if (kind === 'rect') {
+    var c = [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]];
+    for (i = 0; i < 4; i++) densify(out, c[i], c[i + 1]);
+  } else if (kind === 'ellipse') {
+    var cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, rx = (x1 - x0) / 2, ry = (y1 - y0) / 2;
+    for (i = 0; i <= 72; i++) out.push([cx + rx * Math.cos(i * Math.PI / 36), cy + ry * Math.sin(i * Math.PI / 36)]);
+  } else if (kind === 'tri') {
+    var t = [[(x0 + x1) / 2, y0], [x1, y1], [x0, y1], [(x0 + x1) / 2, y0]];
+    for (i = 0; i < 3; i++) densify(out, t[i], t[i + 1]);
+  } else {
+    densify(out, a, b);
+    if (kind === 'arrow') { // 矢印の先
+      var ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+      var len = Math.min(22, Math.hypot(b[0] - a[0], b[1] - a[1]) * 0.4) + widthPx * 2;
+      densify(out, b, [b[0] - len * Math.cos(ang - 0.45), b[1] - len * Math.sin(ang - 0.45)]);
+      densify(out, out[out.length - 1], b);
+      densify(out, b, [b[0] - len * Math.cos(ang + 0.45), b[1] - len * Math.sin(ang + 0.45)]);
+    }
+  }
+  return out;
+}
 function recognise(st) {
   var P = st.pts.map(function (q) { return [q[0] * displayW, q[1] * displayH]; });
   var len = 0, i;
@@ -1310,6 +1343,7 @@ stage.addEventListener('touchstart', function (e) {
   if (tool === 'eraser') { snapshot(); eraseSnap = true; eraseAt(p); return; }
   var hl = (tool === 'hl');
   current = { type: 'pen', color: hl ? hlColor : color, w: (hl ? widthPx * 4 : widthPx) / displayW, alpha: hl ? 0.35 : 1, pts: [p] };
+  if (tool === 'shape' && shapeKind !== 'auto') current.start = [px, py]; // ドラッグで図形を作る
   redrawStrokes();
 }, { passive: false });
 stage.addEventListener('touchmove', function (e) {
@@ -1338,6 +1372,10 @@ stage.addEventListener('touchmove', function (e) {
   }
   if (tool === 'eraser') { eraseAt(p); return; }
   if (!current) return;
+  if (current.start) { // 図形：始点から今の位置までの形を描き直す
+    current.pts = shapePts(shapeKind, current.start, [p[0] * displayW, p[1] * displayH]).map(function (q) { return [q[0] / displayW, q[1] / displayH]; });
+    redrawStrokes(); return;
+  }
   current.pts.push(p);
   if (current.alpha < 1) { redrawStrokes(); return; }
   var a = current.pts[current.pts.length - 2];
@@ -1357,8 +1395,11 @@ function endTouch(e) {
   }
   if (eraseSnap) { eraseSnap = false; scheduleSave(); }
   if (current) {
+    var isShape = !!current.start;
+    delete current.start;
+    if (isShape && current.pts.length < 3) { current = null; redrawStrokes(); return; } // タップだけなら何も描かない
     snapshot();
-    curStrokes().push(tool === 'shape' ? recognise(current) : current);
+    curStrokes().push((tool === 'shape' && !isShape) ? recognise(current) : current);
     current = null;
     redrawStrokes(); scheduleSave();
   }
