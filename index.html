@@ -1,0 +1,1464 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="ナイスノート">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>ナイスノート</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#777;font-family:-apple-system,sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+button,select,.btn{font-size:14px;padding:6px 9px;color:#000;background:#eee;border:0;border-radius:6px;flex:none;font-family:inherit}
+.btn{display:inline-block}
+.bar{position:fixed;left:0;right:0;display:flex;align-items:center;padding:0 6px;z-index:10;box-sizing:border-box}
+.bar > *{margin-right:6px}
+/* 上の段：メニュー・ノートのタブ・ページ移動・編集 */
+#bar1{top:0;height:44px;background:#333}
+#tabs{flex:1;min-width:0;display:flex;align-items:center;overflow-x:auto;white-space:nowrap;-webkit-overflow-scrolling:touch}
+#tabs button{margin-right:5px;padding:5px 10px;font-size:13px;background:#555;color:#fff;max-width:140px;overflow:hidden;text-overflow:ellipsis}
+#tabs button.on{background:#fff;color:#000}
+#info{min-width:58px}
+.lbl{color:#fff;font-size:12px;flex:none}
+#bMode{background:#7cb8ff;font-weight:bold}
+/* 編集モード：道具の段と、選んだ道具の設定の段 */
+#tools,#opts{display:none;overflow-x:auto;white-space:nowrap;-webkit-overflow-scrolling:touch}
+#tools{top:44px;height:52px;background:#444}
+#opts{top:96px;height:44px;background:#555}
+body.edit #tools,body.edit #opts{display:flex}
+.tb{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;width:60px;height:46px;padding:0;font-size:10px;line-height:1.2;background:transparent;color:#ddd;border-radius:8px}
+.tb.on{background:#7cb8ff;color:#000}
+.tg{display:inline-flex;align-items:center;flex:none}
+.tg > *{margin-right:6px}
+.sep{width:1px;height:30px;background:#777;flex:none}
+.sw{width:28px;height:28px;border-radius:50%;border:3px solid #555 !important;padding:0 !important;margin-right:4px}
+.sw.on{border-color:#fff !important}
+#opts input[type=range]{width:110px;flex:none}
+#stage{position:absolute;top:44px;bottom:0;left:0;right:0;overflow:auto;-webkit-overflow-scrolling:touch}
+body.edit #stage{top:140px}
+#col{padding:10px 0 40px}
+.page{position:relative;margin:0 auto 12px;background:#fff;box-shadow:0 0 6px rgba(0,0,0,.5)}
+.page canvas{position:absolute;left:0;top:0}
+.page .num{position:absolute;right:4px;bottom:2px;font-size:11px;color:#999;pointer-events:none}
+body:not(.edit) .draw{pointer-events:none}
+#col.single .page{display:none}
+#col.single .page.curp{display:block}
+#empty{color:#fff;text-align:center;margin-top:120px;font-size:15px;padding:0 20px;line-height:1.8}
+/* メニュー */
+#menu{display:none;position:fixed;top:48px;left:6px;width:260px;background:#fff;border-radius:10px;box-shadow:0 2px 14px rgba(0,0,0,.5);z-index:40;overflow:hidden}
+.mi{display:block;width:100%;box-sizing:border-box;text-align:left;padding:13px 16px;font-size:16px;background:#fff;border-radius:0;border-bottom:1px solid #eee;color:#000}
+/* ページ一覧・設定・カラーピッカー */
+#panel,#settings{display:none;position:fixed;top:44px;left:0;right:0;bottom:0;background:#f4f4f4;overflow:auto;-webkit-overflow-scrolling:touch}
+#panel{z-index:20}
+#settings{z-index:25;padding:10px 14px;font-size:14px}
+#ptools{background:#ddd;padding:6px;line-height:40px}
+#ptools button,#settings button,#settings select,.cell button{background:#fff;margin:0 4px 4px 0}
+#grid{padding:8px}
+.cell{display:inline-block;vertical-align:top;margin:5px;padding:4px;border:3px solid transparent;border-radius:6px;text-align:center;font-size:12px;width:112px}
+.cell.sel{border-color:#2060e0;background:#dbe8ff}
+.cell canvas{width:110px;background:#fff;box-shadow:0 0 3px rgba(0,0,0,.4);display:block;margin:0 auto 3px}
+.cell button{font-size:12px;padding:3px 8px}
+#settings h3{margin:18px 0 6px;font-size:15px}
+#settings .sw.on{border-color:#2060e0 !important}
+.srow{padding:3px 0}
+.sname{display:inline-block;width:150px}
+#picker{display:none;position:fixed;top:144px;right:6px;width:250px;background:#fff;border-radius:8px;box-shadow:0 2px 12px rgba(0,0,0,.5);z-index:30;padding:10px;font-size:13px}
+#picker input[type=range]{width:100%}
+#pv{height:34px;border-radius:6px;border:1px solid #999;margin-bottom:6px}
+#picker button{margin:4px 4px 0 0}
+/* ツールバーを下に置く設定 */
+body.bottom #bar1{top:auto;bottom:0}
+body.bottom #tools{top:auto;bottom:44px}
+body.bottom #opts{top:auto;bottom:96px}
+body.bottom #stage{top:0;bottom:44px}
+body.bottom.edit #stage{top:0;bottom:140px}
+body.bottom #panel,body.bottom #settings{top:0;bottom:44px}
+body.bottom #picker{top:auto;bottom:144px}
+body.bottom #menu{top:auto;bottom:48px}
+/* ダークモード */
+body.dark{background:#1b1b1b}
+body.dark #bar1{background:#111}
+body.dark #tools{background:#1c1c1c}
+body.dark #opts{background:#262626}
+body.dark #panel,body.dark #settings{background:#2a2a2a;color:#eee}
+body.dark #ptools{background:#3a3a3a}
+body.dark #picker,body.dark #menu,body.dark .mi{background:#333;color:#eee}
+body.dark .mi{border-color:#444}
+body.dark .bar button:not(.tb):not(.sw),body.dark .bar select,body.dark #ptools button,body.dark #settings button:not(.sw),body.dark #settings select,body.dark #picker button,body.dark .cell button{background:#555;color:#fff}
+body.dark #tabs button.on,body.dark #bMode{background:#2f6fd0 !important;color:#fff}
+body.dark .cell.sel{background:#34507a}
+</style>
+</head>
+<body>
+<div class="bar" id="bar1">
+  <button onclick="toggleMenu()" aria-label="メニュー" style="padding:5px 8px;line-height:0"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+  <div id="tabs"></div>
+  <button onclick="go(-1)">◀</button>
+  <button id="info" onclick="pgGoto()">-</button>
+  <button onclick="go(1)">▶</button>
+  <button onclick="setZoom(-1)">−</button>
+  <span class="lbl" id="zoomLbl">100%</span>
+  <button onclick="setZoom(1)">＋</button>
+  <button id="bMode" onclick="setMode(mode === 'read' ? 'edit' : 'read')">書く</button>
+</div>
+<div id="menu">
+  <label class="mi">PDFを追加<input type="file" id="file" accept="application/pdf" multiple style="display:none"></label>
+  <button class="mi" onclick="closeMenu();addBlank()">白紙ページを追加</button>
+  <button class="mi" onclick="closeMenu();togglePanel()">ページ一覧・整理</button>
+  <button class="mi" id="bView" onclick="closeMenu();toggleView()">表示：縦スクロール</button>
+  <button class="mi" onclick="closeMenu();exportPdf()">PDFに書き出す</button>
+  <button class="mi" onclick="closeMenu();toggleSettings()">設定</button>
+  <button class="mi" onclick="closeMenu();toggleFull()">全画面</button>
+</div>
+<div class="bar" id="tools">
+  <button class="tb on" id="t_pen" data-k="pen" onclick="setTool('pen')"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg>ペン</button>
+  <button class="tb" id="t_hl" data-k="hl" onclick="setTool('hl')"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13l8-9 4 4-8 9z"/><path d="M8 13l-3 6 7-2"/><path d="M3 21h8"/></svg>蛍光</button>
+  <button class="tb" id="t_shape" data-k="shape" onclick="setTool('shape')"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="9" r="6"/><rect x="11" y="11" width="10" height="10"/></svg>図形</button>
+  <button class="tb" id="t_text" data-k="text" onclick="setTool('text')"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6h14M12 6v14M9 20h6"/></svg>文字</button>
+  <button class="tb" id="t_eraser" data-k="eraser" onclick="setTool('eraser')"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15l9-10 6 5-8 10H9z"/><path d="M10 10l6 5M4 20h17"/></svg>消しゴム</button>
+  <button class="tb" id="t_lasso" data-k="lasso" onclick="setTool('lasso')"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="9" rx="9" ry="6" stroke-dasharray="3 2.5"/><path d="M8 14c-2 3 0 6 4 6"/></svg>選択</button>
+  <label class="tb" data-k="image"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="1"/><path d="M3 16l5-5 4 4 3-3 6 5"/><circle cx="15.5" cy="9.5" r="1.3"/></svg>画像<input type="file" id="imgFile" accept="image/*" style="display:none"></label>
+  <span class="tg" data-k="undo"><span class="sep"></span>
+    <button class="tb" onclick="undo()"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5L3 10l5 5M3 10h11a5 5 0 010 10h-4"/></svg>戻す</button>
+    <button class="tb" onclick="redo()"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 5l5 5-5 5M21 10H10a5 5 0 000 10h4"/></svg>やり直す</button></span>
+</div>
+<div class="bar" id="opts">
+  <span class="tg og" data-for="eraser"><select id="eraseMode" onchange="eraseMode=this.value">
+    <option value="stroke">線ごと消す</option>
+    <option value="area">触れた所だけ消す</option>
+    <option value="hl">蛍光ペンだけ消す</option>
+  </select></span>
+  <span class="tg og" data-for="lasso">
+    <button onclick="selDelete()">削除</button>
+    <button onclick="selCopy()">コピー</button>
+    <button onclick="selPaste()">貼り付け</button>
+    <button onclick="selRotate()">回転</button>
+    <button onclick="selCrop()">切り抜き</button>
+    <span class="sep"></span></span>
+  <span class="tg og" data-for="text"><span class="lbl">ページをタップして入力</span><span class="sep"></span></span>
+  <span class="tg og" data-for="pen hl shape text lasso"><span id="swatches"></span><button onclick="togglePicker()">＋色</button></span>
+  <span class="tg og" data-for="pen hl shape eraser lasso"><span class="lbl" id="wLbl">太さ</span><input type="range" id="rWidth" min="1" max="24" step="0.5" value="2.5" oninput="widthPx=Number(this.value);applySel('w')" onchange="applySelDone()"></span>
+  <span class="tg og" data-for="text lasso"><span class="lbl">文字の大きさ</span><input type="range" id="rText" min="10" max="60" step="1" value="18" oninput="textPx=Number(this.value);applySel('t')" onchange="applySelDone()"></span>
+</div>
+<div id="stage">
+  <div id="empty">左上のメニュー（≡）から<br>「PDFを追加」または「白紙ページを追加」を選んでください</div>
+  <div id="col"></div>
+</div>
+<div id="panel">
+  <div id="ptools">
+    <button onclick="togglePanel()">閉じる</button>
+    <button onclick="pgAll()">全選択</button>
+    <button onclick="pgNone()">選択解除</button>
+    <button onclick="pgShift(-1)">前へ</button>
+    <button onclick="pgShift(1)">後ろへ</button>
+    <button onclick="pgMoveTo()">番号の位置へ移動</button>
+    <button onclick="pgDuplicate()">複製</button>
+    <button onclick="pgDelete()">削除</button>
+    <button onclick="pgToNotebook(false)">別ノートへ移動</button>
+    <button onclick="pgToNotebook(true)">別ノートへコピー</button>
+    <button onclick="pgApplyPaper()">用紙設定を適用</button>
+    <span id="pcount"></span>
+  </div>
+  <div id="grid"></div>
+</div>
+<div id="settings"></div>
+<div id="picker">
+  <div id="pv"></div>
+  色あい<input type="range" id="pH" min="0" max="360" value="210" oninput="pickerPreview()">
+  あざやかさ<input type="range" id="pS" min="0" max="100" value="80" oninput="pickerPreview()">
+  明るさ<input type="range" id="pL" min="0" max="100" value="50" oninput="pickerPreview()">
+  <button onclick="pickerUse(false)">この色を使う</button>
+  <button onclick="pickerUse(true)">プリセットに追加</button>
+  <button onclick="togglePicker()">閉じる</button>
+  <div id="pcustom"></div>
+</div>
+
+<script>
+// エラーを画面に出す（iPadには開発者ツールがないため）
+window.onerror = function (msg, src, line) {
+  var d = document.getElementById('err') || document.body.appendChild(document.createElement('div'));
+  d.id = 'err';
+  d.style.cssText = 'position:fixed;bottom:0;left:0;right:0;background:#c00;color:#fff;font-size:12px;padding:6px;z-index:99;word-break:break-all';
+  d.textContent = 'エラー: ' + msg + ' (' + (src || '').split('/').pop() + ':' + line + ')';
+};
+</script>
+<!-- 古いSafari（iOS 12など）でも動く legacy ビルドを使う -->
+<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@2.16.105/legacy/build/pdf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+<script>
+if (typeof pdfjsLib === 'undefined') throw new Error('PDF.jsを読み込めませんでした。通信を確認してください');
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@2.16.105/legacy/build/pdf.worker.min.js';
+
+var COLORS = ['#000000', '#e02020', '#2060e0', '#1a9e3a', '#f08a00', '#8a2be2', '#ff69b4', '#ffffff'];
+var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
+var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
+var DPR = Math.min(window.devicePixelRatio || 1, 2);
+var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
+var ZOOMS = [1, 1.5, 2, 3, 4];
+var SIZES = { 'A4': [595, 842], 'A5': [420, 595], 'B5': [516, 729], 'A3': [842, 1191], 'Letter': [612, 792], '正方形': [595, 595] };
+var PAPERS = ['#ffffff', '#fdf6e3', '#e8f4e8', '#e6f0fb', '#fde8ee', '#d9d9d9', '#1e1e1e'];
+var COVERS = ['#888888', '#e02020', '#f08a00', '#e0c000', '#1a9e3a', '#2060e0', '#8a2be2', '#ff69b4'];
+var TOOLS = [['pen', 'ペン'], ['hl', '蛍光ペン'], ['shape', '図形'], ['text', '文字'], ['eraser', '消しゴム'], ['lasso', '選択（なげなわ）'], ['image', '画像'], ['undo', '戻す・やり直す']];
+
+var docs = {};        // docId -> {id, name, bytes, pdf}
+var notebooks = [];   // [{id, name, items:[...]}]
+var active = 0;       // 開いているノートの番号
+var items = [];       // 開いているノートのページ: {id, docId, pageIndex, ar} か {id, blank:true}
+var strokes = {};     // itemId -> [線・文字・画像]
+var hists = {};       // itemId -> {undo:[], redo:[]}
+var images = {};      // imgId -> {img}
+var pages = [];       // 画面上のページ要素
+var prefs = { custom: [], palm: 'off', view: 'scroll', dark: false, bottom: false, tools: [] }; // view: 'scroll'（縦一列）か 'single'（1ページずつ）
+var cur = 0, zoomI = 0;
+var mode = 'read';
+var tool = 'pen', eraseMode = 'stroke', color = '#000000', hlColor = '#ffff00';
+var widthPx = 2.5, textPx = 18;
+var current = null, displayW = 1, displayH = 1, dctx = null, saveTimer = null;
+var sel = null, lassoPts = null, moving = null, scaling = null, cropping = null, clipboard = null, selSnap = false;
+var selPages = {}, panelToken = 0, thumbBase = {};
+
+var stage = document.getElementById('stage');
+var col = document.getElementById('col');
+
+function newId(p) { return p + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+function clone(o) { return JSON.parse(JSON.stringify(o)); }
+function setItems(arr) { notebooks[active].items = arr; items = arr; }
+
+// ---------- モード・ツール ----------
+function setMode(m) {
+  mode = m;
+  applyBodyClass();
+  var b = document.getElementById('bMode');
+  b.textContent = (m === 'read') ? '書く' : '完了';
+  closeMenu();
+  current = null; clearSel();
+  if (m === 'read') document.getElementById('picker').style.display = 'none';
+  layout();
+}
+function setTool(t) {
+  tool = t;
+  ['pen', 'hl', 'shape', 'text', 'eraser', 'lasso'].forEach(function (k) {
+    document.getElementById('t_' + k).className = 'tb' + ((k === t) ? ' on' : '');
+  });
+  // 選んだ道具に関係する設定だけを下の段に出す
+  [].forEach.call(document.querySelectorAll('#opts .og'), function (el) {
+    el.style.display = (el.getAttribute('data-for').split(' ').indexOf(t) >= 0) ? '' : 'none';
+  });
+  document.getElementById('wLbl').textContent = (t === 'eraser') ? '消しゴムの大きさ' : '太さ';
+  clearSel();
+  renderSwatches();
+  if (pages.length) redrawStrokes();
+}
+
+// ---------- 設定（ダークモード・ツールバー・表紙・用紙） ----------
+// 全画面：Safariのアドレスバーを消す（対応していない場合はホーム画面への追加を案内）
+function toggleFull() {
+  var d = document, el = d.documentElement;
+  if (window.navigator.standalone) { alert('ホーム画面から開いているので、すでに全画面です'); return; }
+  if (d.fullscreenElement || d.webkitFullscreenElement) { (d.exitFullscreen || d.webkitExitFullscreen).call(d); return; }
+  var req = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (req) { try { req.call(el); return; } catch (e) {} }
+  alert('このSafariは全画面表示に対応していません。共有ボタン →「ホーム画面に追加」で追加したアイコンから開くと、アドレスバーなしの全画面で使えます');
+}
+function toggleMenu() { var m = document.getElementById('menu'); m.style.display = (m.style.display === 'block') ? 'none' : 'block'; }
+function closeMenu() { document.getElementById('menu').style.display = 'none'; }
+function applyBodyClass() {
+  document.body.className = [(mode === 'edit') ? 'edit' : '', prefs.dark ? 'dark' : '', prefs.bottom ? 'bottom' : ''].join(' ');
+}
+function normalizeTools() { // 保存された並びに、足りない道具を補う
+  var seen = {}, out = [];
+  (prefs.tools || []).forEach(function (t) {
+    if (!seen[t.k] && TOOLS.some(function (x) { return x[0] === t.k; })) { seen[t.k] = true; out.push({ k: t.k, on: t.on !== false }); }
+  });
+  TOOLS.forEach(function (x) { if (!seen[x[0]]) out.push({ k: x[0], on: true }); });
+  prefs.tools = out;
+}
+function applyTools() { // 道具の並び順と表示・非表示をツールバーに反映
+  var bar = document.getElementById('tools');
+  prefs.tools.forEach(function (t) {
+    var el = bar.querySelector('[data-k="' + t.k + '"]');
+    if (el) { bar.appendChild(el); el.style.display = t.on ? '' : 'none'; }
+  });
+}
+function toolName(k) { for (var i = 0; i < TOOLS.length; i++) if (TOOLS[i][0] === k) return TOOLS[i][1]; return k; }
+function paperOf(nb) { return nb.paper || { size: 'A4', land: false, bg: '#ffffff' }; }
+function blankDims(nb) { var p = paperOf(nb), z = SIZES[p.size] || SIZES.A4; return p.land ? [z[1], z[0]] : [z[0], z[1]]; }
+function toggleSettings() {
+  var p = document.getElementById('settings');
+  if (p.style.display === 'block') { p.style.display = 'none'; return; }
+  renderSettings(); p.style.display = 'block';
+}
+function renderSettings() {
+  var nb = notebooks[active], pa = paperOf(nb);
+  function sws(list, selc, fn) {
+    return list.map(function (c) {
+      return '<button class="sw' + (selc === c ? ' on' : '') + '" style="background:' + c + '" onclick="' + fn + '(\'' + c + '\')"></button>';
+    }).join('');
+  }
+  document.getElementById('settings').innerHTML =
+    '<button onclick="toggleSettings()">閉じる</button>' +
+    '<h3>表示</h3>' +
+    '<button onclick="setPref(\'dark\')">ダークモード：' + (prefs.dark ? 'オン' : 'オフ') + '</button>' +
+    '<button onclick="setPref(\'bottom\')">ツールバーの位置：' + (prefs.bottom ? '下' : '上') + '</button>' +
+    '<h3>手のひら防止</h3>' +
+    '<select onchange="prefs.palm=this.value;scheduleSave()">' + [['off', 'オフ'], ['palm', 'オン（書いている間、手や大きなタッチを無視）'], ['pencil', 'Apple Pencilでだけ書く（指はスクロール）']].map(function (o) {
+      return '<option value="' + o[0] + '"' + (prefs.palm === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+    }).join('') + '</select>' +
+    '<h3>道具の表示と並び順</h3>' +
+    prefs.tools.map(function (t, i) {
+      return '<div class="srow"><span class="sname">' + toolName(t.k) + '</span>' +
+        '<button onclick="toolToggle(' + i + ')">' + (t.on ? '表示中' : '非表示') + '</button>' +
+        '<button onclick="toolMove(' + i + ',-1)">↑</button><button onclick="toolMove(' + i + ',1)">↓</button></div>';
+    }).join('') +
+    '<h3>ノート「' + esc(nb.name) + '」</h3>' +
+    '<button onclick="renameNotebook();renderSettings()">名前を変更</button>' +
+    '<button onclick="deleteNotebook()">このノートを削除</button>' +
+    '<div>表紙の色（タブに表示されます）</div>' + sws(COVERS, nb.cover || COVERS[0], 'setCover') +
+    '<h3>用紙（このノートの白紙ページ）</h3>' +
+    'サイズ <select onchange="setPaper(\'size\',this.value)">' + Object.keys(SIZES).map(function (k) {
+      return '<option' + (pa.size === k ? ' selected' : '') + '>' + k + '</option>';
+    }).join('') + '</select> 向き <select onchange="setPaper(\'land\',this.value===\'1\')">' +
+    '<option value="0">縦向き</option><option value="1"' + (pa.land ? ' selected' : '') + '>横向き</option></select>' +
+    '<div>背景色</div>' + sws(PAPERS, pa.bg, 'setPaperBg') +
+    '<p>この設定は、これから追加する白紙ページに使われます。すでにある白紙ページを変えるには、「ページ」一覧で選択して「用紙設定を適用」を押してください。PDFのページには適用されません。</p>';
+}
+function setPref(k) { prefs[k] = !prefs[k]; applyBodyClass(); layout(); renderSettings(); scheduleSave(); }
+function toolToggle(i) { prefs.tools[i].on = !prefs.tools[i].on; applyTools(); renderSettings(); scheduleSave(); }
+function toolMove(i, d) {
+  var j = i + d;
+  if (j < 0 || j >= prefs.tools.length) return;
+  var t = prefs.tools[i]; prefs.tools[i] = prefs.tools[j]; prefs.tools[j] = t;
+  applyTools(); renderSettings(); scheduleSave();
+}
+function setCover(c) { notebooks[active].cover = c; renderTabs(); renderSettings(); scheduleSave(); }
+function setPaper(k, v) { var nb = notebooks[active]; nb.paper = paperOf(nb); nb.paper[k] = v; renderSettings(); scheduleSave(); }
+function setPaperBg(c) { setPaper('bg', c); }
+function pgApplyPaper() { // 選択した白紙ページに、今の用紙設定を適用
+  var idx = needSel();
+  if (!idx.length) return;
+  var d = blankDims(notebooks[active]), bg = paperOf(notebooks[active]).bg, n = 0;
+  idx.forEach(function (i) {
+    var it = items[i];
+    if (it.blank) { it.pw = d[0]; it.ph = d[1]; it.bg = bg; n++; }
+  });
+  if (!n) { alert('選択の中に白紙ページがありません（PDFのページには適用できません）'); return; }
+  afterPageChange();
+}
+
+// ---------- 色（プリセット・カラーピッカー） ----------
+function renderSwatches() {
+  var list = ((tool === 'hl') ? HL_COLORS : COLORS).concat(prefs.custom);
+  var s = (tool === 'hl') ? hlColor : color;
+  document.getElementById('swatches').innerHTML = list.map(function (c) {
+    return '<button class="sw' + (c === s ? ' on' : '') + '" style="background:' + c + '" onclick="pickColor(\'' + c + '\')"></button>';
+  }).join('');
+}
+function pickColor(c) {
+  if (tool === 'hl') hlColor = c; else color = c;
+  renderSwatches(); applySel('c'); applySelDone();
+}
+function hslToHex(h, s, l) {
+  s /= 100; l /= 100;
+  var a = s * Math.min(l, 1 - l);
+  function f(n) {
+    var k = (n + h / 30) % 12;
+    var v = l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+    var x = Math.round(v * 255).toString(16);
+    return x.length < 2 ? '0' + x : x;
+  }
+  return '#' + f(0) + f(8) + f(4);
+}
+function pickerColor() {
+  return hslToHex(Number(document.getElementById('pH').value), Number(document.getElementById('pS').value), Number(document.getElementById('pL').value));
+}
+function pickerPreview() { document.getElementById('pv').style.background = pickerColor(); }
+function renderPickerCustom() {
+  document.getElementById('pcustom').innerHTML = prefs.custom.length ? '<div style="margin-top:8px">プリセット（✕で削除）</div>' + prefs.custom.map(function (c, i) {
+    return '<button style="background:' + c + ';color:#fff;text-shadow:0 0 2px #000" onclick="removeCustom(' + i + ')">✕</button>';
+  }).join('') : '';
+}
+function togglePicker() {
+  var p = document.getElementById('picker');
+  if (p.style.display === 'block') { p.style.display = 'none'; return; }
+  pickerPreview(); renderPickerCustom(); p.style.display = 'block';
+}
+function pickerUse(save) {
+  var c = pickerColor();
+  if (save && prefs.custom.indexOf(c) < 0) {
+    prefs.custom.push(c);
+    if (prefs.custom.length > 16) prefs.custom.shift();
+    scheduleSave(); renderPickerCustom();
+  }
+  pickColor(c);
+}
+function removeCustom(i) { prefs.custom.splice(i, 1); scheduleSave(); renderPickerCustom(); renderSwatches(); }
+
+// 選択中のものに、太さ・文字サイズ・色の変更を反映する
+function applySel(kind) {
+  if (!sel || !sel.length) return;
+  if (!selSnap) { snapshot(); selSnap = true; }
+  sel.forEach(function (s) {
+    if (kind === 'w' && s.type === 'pen') s.w = (s.alpha < 1 ? widthPx * 4 : widthPx) / displayW;
+    if (kind === 't' && s.type === 'text') s.size = textPx / displayW;
+    if (kind === 'c') {
+      if (s.type === 'text') s.color = color;
+      if (s.type === 'pen') s.color = (s.alpha < 1) ? hlColor : color;
+    }
+  });
+  redrawStrokes();
+}
+function applySelDone() { if (selSnap) { selSnap = false; scheduleSave(); } }
+
+// ---------- IndexedDB（自動保存） ----------
+function withStore(m, fn) {
+  return new Promise(function (res, rej) {
+    var req = indexedDB.open('pdfmemo', 1);
+    req.onupgradeneeded = function () { req.result.createObjectStore('kv'); };
+    req.onerror = function () { rej(req.error); };
+    req.onsuccess = function () {
+      var conn = req.result;
+      var tx = conn.transaction('kv', m);
+      var out;
+      try { out = fn(tx.objectStore('kv')); } catch (e) { conn.close(); rej(e); return; }
+      tx.oncomplete = function () { conn.close(); res(out ? out.result : undefined); };
+      tx.onerror = function () { conn.close(); rej(tx.error); };
+      tx.onabort = function () { conn.close(); rej(tx.error || new Error('中断されました')); };
+    };
+  });
+}
+function kvPut(k, v) { return withStore('readwrite', function (s) { return s.put(v, k); }); }
+function kvDel(k) { return withStore('readwrite', function (s) { return s.delete(k); }); }
+function kvGet(k) { return withStore('readonly', function (s) { return s.get(k); }); }
+function saveState() {
+  var meta = Object.keys(docs).map(function (k) { return { id: docs[k].id, name: docs[k].name }; });
+  return kvPut('state', { docs: meta, notebooks: notebooks, active: active, strokes: strokes, prefs: prefs }).catch(function (e) { console.log(e); });
+}
+function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(saveState, 500); }
+async function loadState() {
+  var st = await kvGet('state');
+  if (st) {
+    strokes = st.strokes || {};
+    if (st.prefs) Object.keys(st.prefs).forEach(function (k) { prefs[k] = st.prefs[k]; });
+    // 以前の版（ノートが1つだけ）のデータを引き継ぐ
+    notebooks = st.notebooks || [{ id: newId('n'), name: 'ノート1', items: st.items || [] }];
+    active = st.active || 0;
+    for (var i = 0; i < (st.docs || []).length; i++) {
+      var m = st.docs[i];
+      try {
+        var bytes = await kvGet('doc:' + m.id);
+        if (!bytes) continue;
+        var pdf = await pdfjsLib.getDocument({ data: bytes.slice(0) }).promise;
+        docs[m.id] = { id: m.id, name: m.name, bytes: bytes, pdf: pdf };
+      } catch (e) { console.log(e); }
+    }
+    notebooks.forEach(function (nb) {
+      nb.items = nb.items.filter(function (it) { return it.blank || docs[it.docId]; });
+    });
+  }
+  if (!notebooks.length) notebooks = [{ id: newId('n'), name: 'ノート1', items: [] }];
+  if (active >= notebooks.length) active = 0;
+  items = notebooks[active].items;
+}
+function cleanupDocs() {
+  var used = {};
+  notebooks.forEach(function (nb) { nb.items.forEach(function (it) { if (it.docId) used[it.docId] = true; }); });
+  Object.keys(docs).forEach(function (k) {
+    if (!used[k]) { delete docs[k]; kvDel('doc:' + k).catch(function () {}); }
+  });
+}
+
+// ---------- ノート（タブ） ----------
+function esc(s) {
+  return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; });
+}
+function renderTabs() {
+  document.getElementById('tabs').innerHTML = notebooks.map(function (nb, i) {
+    return '<button class="' + (i === active ? 'on' : '') + '" style="border-left:8px solid ' + (nb.cover || COVERS[0]) + '" onclick="setActive(' + i + ')">' + esc(nb.name) + '</button>';
+  }).join('') + '<button onclick="addNotebook()">＋</button>';
+}
+function setActive(i) {
+  active = i; items = notebooks[i].items; cur = 0; selPages = {};
+  clearSel(); renderTabs(); rebuild();
+  stage.scrollTop = 0; updateVisible();
+  document.getElementById('panel').style.display = 'none';
+  document.getElementById('settings').style.display = 'none';
+  scheduleSave();
+}
+function addNotebook() {
+  var name = prompt('新しいノートの名前', 'ノート' + (notebooks.length + 1));
+  if (name === null || name.trim() === '') return;
+  notebooks.push({ id: newId('n'), name: name.trim(), items: [] });
+  setActive(notebooks.length - 1);
+}
+function renameNotebook() {
+  var name = prompt('ノートの名前', notebooks[active].name);
+  if (name === null || name.trim() === '') return;
+  notebooks[active].name = name.trim();
+  renderTabs(); scheduleSave();
+}
+function deleteNotebook() {
+  if (!confirm('ノート「' + notebooks[active].name + '」を削除しますか？中のページと書き込みもすべて消えます。')) return;
+  notebooks[active].items.forEach(function (it) { delete strokes[it.id]; delete hists[it.id]; });
+  notebooks.splice(active, 1);
+  if (!notebooks.length) notebooks.push({ id: newId('n'), name: 'ノート1', items: [] });
+  cleanupDocs();
+  setActive(Math.min(active, notebooks.length - 1));
+}
+// 番号でノートを選んでもらう
+function chooseNotebook(msg) {
+  var list = notebooks.map(function (nb, i) { return (i + 1) + ': ' + nb.name + (i === active ? '（今のノート）' : ''); }).join('\n');
+  var v = prompt(msg + '\n番号を入力してください\n' + list, '');
+  if (v === null) return -1;
+  var n = parseInt(v, 10);
+  if (!(n >= 1 && n <= notebooks.length)) { alert('番号が正しくありません'); return -1; }
+  return n - 1;
+}
+
+// ---------- ページ追加 ----------
+function readFile(f) {
+  return new Promise(function (res, rej) {
+    var r = new FileReader();
+    r.onload = function () { res(r.result); };
+    r.onerror = function () { rej(r.error); };
+    r.readAsArrayBuffer(f);
+  });
+}
+document.getElementById('file').addEventListener('change', async function (e) {
+  closeMenu();
+  var files = e.target.files, first = items.length;
+  for (var i = 0; i < files.length; i++) {
+    try {
+      var bytes = new Uint8Array(await readFile(files[i]));
+      var id = newId('d');
+      var pdf = await pdfjsLib.getDocument({ data: bytes.slice(0) }).promise;
+      await kvPut('doc:' + id, bytes);
+      docs[id] = { id: id, name: files[i].name, bytes: bytes, pdf: pdf };
+      for (var p = 0; p < pdf.numPages; p++) {
+        var pg = await pdf.getPage(p + 1);
+        var vp = pg.getViewport({ scale: 1 });
+        items.push({ id: newId('i'), docId: id, pageIndex: p, ar: vp.height / vp.width });
+      }
+    } catch (err) {
+      alert(files[i].name + ' を開けませんでした: ' + err.message);
+    }
+  }
+  e.target.value = '';
+  await saveState();
+  rebuild();
+  if (items.length > first) scrollToPage(first);
+});
+function addBlank() {
+  var at = items.length ? cur + 1 : 0;
+  var d = blankDims(notebooks[active]);
+  items.splice(at, 0, { id: newId('b'), blank: true, pw: d[0], ph: d[1], bg: paperOf(notebooks[active]).bg });
+  scheduleSave(); rebuild(); scrollToPage(at);
+}
+
+// ---------- 画像 ----------
+function loadImage(src) {
+  return new Promise(function (res, rej) {
+    var im = new Image();
+    im.onload = function () { res(im); };
+    im.onerror = function () { rej(new Error('画像を読み込めませんでした')); };
+    im.src = src;
+  });
+}
+function readImageScaled(f, max) { // 大きすぎる画像は縮小して保存（メモリ節約）
+  return new Promise(function (res, rej) {
+    var r = new FileReader();
+    r.onload = function () {
+      loadImage(r.result).then(function (im) {
+        var s = Math.min(1, max / Math.max(im.width, im.height));
+        var c = document.createElement('canvas');
+        c.width = Math.round(im.width * s); c.height = Math.round(im.height * s);
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+        res(c.toDataURL(f.type === 'image/png' ? 'image/png' : 'image/jpeg', 0.85));
+      }).catch(rej);
+    };
+    r.onerror = function () { rej(r.error); };
+    r.readAsDataURL(f);
+  });
+}
+async function storeImage(dataUrl) {
+  var id = newId('g');
+  await kvPut('img:' + id, dataUrl);
+  images[id] = { img: await loadImage(dataUrl) };
+  return id;
+}
+document.getElementById('imgFile').addEventListener('change', async function (e) {
+  var f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  if (!items.length) { alert('先にPDFか白紙ページを追加してください'); return; }
+  try {
+    var id = await storeImage(await readImageScaled(f, 1200));
+    var img = images[id].img;
+    if (mode !== 'edit') setMode('edit');
+    activate(cur);
+    var wW = 0.5, hW = 0.5 * img.height / img.width; // 幅・高さは表示幅に対する割合
+    var item = { type: 'image', imgId: id, rot: 0, x: 0.25, y: Math.max(0.02, 0.5 - (hW * displayW / displayH) / 2), wW: wW, hW: hW };
+    snapshot();
+    curStrokes().push(item);
+    setTool('lasso');
+    sel = [item]; // そのまま移動・拡大縮小できるように選択状態にする
+    redrawStrokes(); scheduleSave();
+  } catch (err) {
+    alert('画像を追加できませんでした: ' + err.message);
+  }
+});
+async function loadImages() {
+  var ids = {};
+  Object.keys(strokes).forEach(function (k) {
+    strokes[k].forEach(function (s) { if (s.type === 'image') ids[s.imgId] = true; });
+  });
+  var keys = Object.keys(ids);
+  for (var i = 0; i < keys.length; i++) {
+    try {
+      var du = await kvGet('img:' + keys[i]);
+      if (du) images[keys[i]] = { img: await loadImage(du) };
+    } catch (e) { console.log(e); }
+  }
+}
+
+// ---------- 縦一列の表示・拡大 ----------
+function pageWidth() { return Math.min(stage.clientWidth - 20, 1200) * ZOOMS[zoomI]; }
+function itemAr(it) { return it.blank ? (it.ph || BLANK_H) / (it.pw || BLANK_W) : (it.ar || BLANK_H / BLANK_W); }
+function rebuild() { // ページ要素を作り直す（追加・削除・並べ替えのあと）
+  col.innerHTML = '';
+  pages = [];
+  document.getElementById('empty').style.display = items.length ? 'none' : 'block';
+  items.forEach(function (it, i) {
+    var el = document.createElement('div');
+    el.className = 'page';
+    var base = document.createElement('canvas'); base.className = 'base';
+    var draw = document.createElement('canvas'); draw.className = 'draw';
+    var num = document.createElement('span'); num.className = 'num'; num.textContent = i + 1;
+    el.appendChild(base); el.appendChild(draw); el.appendChild(num);
+    el.setAttribute('data-i', i);
+    col.appendChild(el);
+    pages.push({ el: el, base: base, draw: draw, bctx: base.getContext('2d'), dctx: draw.getContext('2d'), w: 0, h: 0, res: 1, rendered: false, token: 0 });
+  });
+  if (cur >= items.length) cur = Math.max(0, items.length - 1);
+  layout();
+}
+function layout() { // サイズを決めて、見えているページだけ描く
+  var w = pageWidth();
+  col.style.width = (w + 20 > stage.clientWidth) ? (w + 20) + 'px' : '';
+  pages.forEach(function (pg, i) {
+    pg.w = w; pg.h = w * itemAr(items[i]);
+    pg.res = Math.min(DPR, Math.sqrt(MAXPX / (pg.w * pg.h)));
+    pg.el.style.width = w + 'px'; pg.el.style.height = pg.h + 'px';
+    pg.el.style.marginLeft = (w + 20 > stage.clientWidth) ? '10px' : '';
+    pg.rendered = false; pg.token++;
+    pg.base.width = 0; pg.draw.width = 0; // 一度解放して描き直す
+  });
+  document.getElementById('zoomLbl').textContent = Math.round(ZOOMS[zoomI] * 100) + '%';
+  updateVisible();
+}
+function setZoom(d) {
+  var n = zoomI + d;
+  if (n < 0 || n >= ZOOMS.length) return;
+  // 画面中央の位置を保ったまま拡大・縮小する
+  var fx = (stage.scrollLeft + stage.clientWidth / 2) / Math.max(1, stage.scrollWidth);
+  var fy = (stage.scrollTop + stage.clientHeight / 2) / Math.max(1, stage.scrollHeight);
+  zoomI = n; clearSel();
+  layout();
+  stage.scrollLeft = fx * stage.scrollWidth - stage.clientWidth / 2;
+  stage.scrollTop = fy * stage.scrollHeight - stage.clientHeight / 2;
+  updateVisible();
+}
+function sizeCanvas(c, ctx, pg) {
+  c.width = Math.round(pg.w * pg.res); c.height = Math.round(pg.h * pg.res);
+  c.style.width = pg.w + 'px'; c.style.height = pg.h + 'px';
+  ctx.setTransform(pg.res, 0, 0, pg.res, 0, 0);
+}
+function renderPage(i) {
+  var pg = pages[i], it = items[i];
+  if (pg.rendered) return;
+  pg.rendered = true;
+  var token = ++pg.token;
+  sizeCanvas(pg.base, pg.bctx, pg);
+  sizeCanvas(pg.draw, pg.dctx, pg);
+  pg.bctx.fillStyle = (it.blank && it.bg) || '#fff'; pg.bctx.fillRect(0, 0, pg.w, pg.h);
+  redrawStrokes(i);
+  if (it.blank) return;
+  docs[it.docId].pdf.getPage(it.pageIndex + 1).then(function (page) {
+    if (pg.token !== token) return;
+    var base = page.getViewport({ scale: 1 });
+    var vp = page.getViewport({ scale: (pg.w / base.width) * pg.res });
+    pg.bctx.setTransform(1, 0, 0, 1, 0, 0);
+    return page.render({ canvasContext: pg.bctx, viewport: vp }).promise;
+  }).catch(function (e) { console.log(e); });
+}
+function releasePage(i) {
+  var pg = pages[i];
+  if (!pg.rendered) return;
+  pg.rendered = false; pg.token++;
+  pg.base.width = 0; pg.draw.width = 0;
+}
+var visTimer = null;
+function updateVisible() {
+  if (!pages.length) { updateInfo(); return; }
+  if (prefs.view === 'single') { // 1ページずつ：今のページだけ表示して描く
+    pages.forEach(function (pg, i) {
+      pg.el.className = 'page' + (i === cur ? ' curp' : '');
+      if (i === cur) renderPage(i); else releasePage(i);
+    });
+    updateInfo(); return;
+  }
+  var top = stage.scrollTop, bottom = top + stage.clientHeight;
+  var margin = stage.clientHeight / ZOOMS[zoomI]; // 少し先まで描いておく
+  var bestI = 0, bestD = 1e12, centerY = top + stage.clientHeight / 2;
+  pages.forEach(function (pg, i) {
+    var y0 = pg.el.offsetTop, y1 = y0 + pg.h;
+    if (y1 >= top - margin && y0 <= bottom + margin) renderPage(i);
+    else if (i !== cur || mode === 'read') releasePage(i);
+    var d = Math.abs((y0 + y1) / 2 - centerY);
+    if (y0 <= centerY && y1 >= centerY) d = 0;
+    if (d < bestD) { bestD = d; bestI = i; }
+  });
+  // 読み出しモードでは画面中央のページ、編集モードでは最後に触ったページが「今のページ」
+  if (mode === 'read' && bestI !== cur) { cur = bestI; clearSel(); }
+  updateInfo();
+}
+stage.addEventListener('scroll', function () {
+  clearTimeout(visTimer);
+  visTimer = setTimeout(updateVisible, 80);
+}, { passive: true });
+window.addEventListener('resize', function () { layout(); });
+function updateInfo() {
+  document.getElementById('info').textContent = items.length ? (cur + 1) + ' / ' + items.length : '-';
+}
+function scrollToPage(i) {
+  if (i < 0 || i >= pages.length) return;
+  cur = i; clearSel();
+  if (prefs.view === 'single') { updateVisible(); stage.scrollTop = 0; return; }
+  stage.scrollTop = pages[i].el.offsetTop - 10;
+  updateVisible();
+}
+// 表示の切り替え：縦スクロール ⇔ 1ページずつ
+function applyView() {
+  col.className = (prefs.view === 'single') ? 'single' : '';
+  document.getElementById('bView').textContent = (prefs.view === 'single') ? '表示：1ページずつ（押すと縦スクロール）' : '表示：縦スクロール（押すと1ページずつ）';
+}
+function toggleView() {
+  prefs.view = (prefs.view === 'single') ? 'scroll' : 'single';
+  applyView(); layout(); scrollToPage(cur); scheduleSave();
+}
+stage.addEventListener('touchstart', closeMenu, { passive: true });
+stage.addEventListener('mousedown', closeMenu);
+// 1ページずつ表示のとき、読み出しモードで左右スワイプするとページが変わる
+var swipe = null;
+stage.addEventListener('touchstart', function (e) {
+  swipe = (prefs.view === 'single' && mode === 'read' && zoomI === 0 && e.touches.length === 1) ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+}, { passive: true });
+stage.addEventListener('touchend', function (e) {
+  if (!swipe || e.changedTouches.length !== 1) return;
+  var dx = e.changedTouches[0].clientX - swipe.x, dy = e.changedTouches[0].clientY - swipe.y;
+  swipe = null;
+  if (Math.abs(dx) > 80 && Math.abs(dx) > Math.abs(dy) * 2) go(dx < 0 ? 1 : -1);
+}, { passive: true });
+function go(d) { scrollToPage(cur + d); }
+function pgGoto() { // ページ番号を指定して移動
+  if (!items.length) return;
+  var v = prompt('移動するページ番号（1〜' + items.length + '）', String(cur + 1));
+  if (v === null) return;
+  var n = parseInt(v, 10);
+  if (!(n >= 1 && n <= items.length)) { alert('番号が正しくありません'); return; }
+  document.getElementById('panel').style.display = 'none';
+  scrollToPage(n - 1);
+}
+
+// ---------- ページ一覧（サムネイル・複数選択） ----------
+function itemLabel(it) { return it.blank ? '白紙' : docs[it.docId].name + ' p.' + (it.pageIndex + 1); }
+function togglePanel() {
+  var p = document.getElementById('panel');
+  if (p.style.display === 'block') { p.style.display = 'none'; panelToken++; return; }
+  selPages = {};
+  renderPanel(); p.style.display = 'block';
+}
+function renderPanel() {
+  var g = document.getElementById('grid');
+  var TW = 110;
+  g.innerHTML = items.length ? items.map(function (it, i) {
+    return '<div class="cell' + (selPages[it.id] ? ' sel' : '') + '" data-i="' + i + '">' +
+      '<canvas style="height:' + Math.round(TW * itemAr(it)) + 'px"></canvas>' +
+      '<div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + (i + 1) + '. ' + esc(itemLabel(it)) + '</div>' +
+      '<button data-open="' + i + '">開く</button></div>';
+  }).join('') : 'ページがありません';
+  updateCount();
+  fillThumbs(++panelToken);
+}
+function updateCount() {
+  document.getElementById('pcount').textContent = selIdx().length + 'ページ選択中（タップで選択）';
+}
+async function fillThumbs(token) { // サムネイルを1枚ずつ順に描く
+  var cvs = document.getElementById('grid').querySelectorAll('canvas');
+  var W = 220;
+  for (var i = 0; i < items.length; i++) {
+    if (token !== panelToken) return;
+    var it = items[i], cv = cvs[i];
+    if (!cv) return;
+    var H = Math.round(W * itemAr(it));
+    try {
+      if (!it.blank) {
+        var key = it.docId + '_' + it.pageIndex;
+        if (!thumbBase[key]) {
+          var page = await docs[it.docId].pdf.getPage(it.pageIndex + 1);
+          var vp = page.getViewport({ scale: W / page.getViewport({ scale: 1 }).width });
+          var c = document.createElement('canvas');
+          c.width = W; c.height = H;
+          var cc = c.getContext('2d');
+          cc.fillStyle = '#fff'; cc.fillRect(0, 0, W, H);
+          await page.render({ canvasContext: cc, viewport: vp }).promise;
+          thumbBase[key] = c;
+        }
+        if (token !== panelToken) return;
+      }
+      cv.width = W; cv.height = H;
+      var ctx = cv.getContext('2d');
+      ctx.fillStyle = (it.blank && it.bg) || '#fff'; ctx.fillRect(0, 0, W, H);
+      if (!it.blank) ctx.drawImage(thumbBase[it.docId + '_' + it.pageIndex], 0, 0);
+      (strokes[it.id] || []).forEach(function (s) { paintItem(ctx, s, W, H); });
+    } catch (e) { console.log(e); }
+  }
+}
+document.getElementById('grid').addEventListener('click', function (e) {
+  var open = e.target.getAttribute('data-open');
+  if (open !== null) { document.getElementById('panel').style.display = 'none'; panelToken++; scrollToPage(Number(open)); return; }
+  var cell = e.target.closest('.cell');
+  if (!cell) return;
+  var it = items[Number(cell.getAttribute('data-i'))];
+  if (selPages[it.id]) delete selPages[it.id]; else selPages[it.id] = true;
+  cell.className = 'cell' + (selPages[it.id] ? ' sel' : '');
+  updateCount();
+});
+function selIdx() {
+  var out = [];
+  items.forEach(function (it, i) { if (selPages[it.id]) out.push(i); });
+  return out;
+}
+function needSel() {
+  var idx = selIdx();
+  if (!idx.length) alert('先にページをタップして選択してください');
+  return idx;
+}
+function afterPageChange() { scheduleSave(); rebuild(); renderPanel(); }
+function pgAll() { items.forEach(function (it) { selPages[it.id] = true; }); renderPanel(); }
+function pgNone() { selPages = {}; renderPanel(); }
+function pgShift(d) { // 選択したページを1つ前／後ろへ
+  var idx = needSel();
+  if (!idx.length) return;
+  var order = d < 0 ? idx : idx.slice().reverse();
+  order.forEach(function (i) {
+    var j = i + d;
+    if (j < 0 || j >= items.length || selPages[items[j].id]) return;
+    var t = items[i]; items[i] = items[j]; items[j] = t;
+  });
+  afterPageChange();
+}
+function pgMoveTo() { // 選択したページを指定した番号の位置へまとめて移動
+  var idx = needSel();
+  if (!idx.length) return;
+  var v = prompt('何ページ目の位置に移動しますか？（1〜' + items.length + '）', '1');
+  if (v === null) return;
+  var n = parseInt(v, 10);
+  if (!(n >= 1)) { alert('番号が正しくありません'); return; }
+  var picked = idx.map(function (i) { return items[i]; });
+  var rest = items.filter(function (it) { return !selPages[it.id]; });
+  var at = Math.min(n - 1, rest.length);
+  Array.prototype.splice.apply(rest, [at, 0].concat(picked));
+  setItems(rest);
+  afterPageChange();
+}
+function cloneItem(it) {
+  var n = clone(it);
+  n.id = newId('c');
+  strokes[n.id] = clone(strokes[it.id] || []);
+  return n;
+}
+function pgDuplicate() {
+  var idx = needSel();
+  if (!idx.length) return;
+  idx.slice().reverse().forEach(function (i) { items.splice(i + 1, 0, cloneItem(items[i])); });
+  afterPageChange();
+}
+function pgDelete() {
+  var idx = needSel();
+  if (!idx.length) return;
+  if (!confirm(idx.length + 'ページを削除しますか？書き込みも消えます。')) return;
+  idx.forEach(function (i) { delete strokes[items[i].id]; delete hists[items[i].id]; });
+  setItems(items.filter(function (it) { return !selPages[it.id]; }));
+  selPages = {};
+  cleanupDocs();
+  afterPageChange();
+}
+function pgToNotebook(copy) {
+  var idx = needSel();
+  if (!idx.length) return;
+  var t = chooseNotebook(copy ? 'コピー先のノート' : '移動先のノート');
+  if (t < 0) return;
+  var picked = idx.map(function (i) { return items[i]; });
+  if (copy) {
+    picked.forEach(function (it) { notebooks[t].items.push(cloneItem(it)); });
+  } else {
+    if (t === active) { alert('今のノートとは別のノートを選んでください'); return; }
+    setItems(items.filter(function (it) { return !selPages[it.id]; }));
+    picked.forEach(function (it) { notebooks[t].items.push(it); });
+  }
+  selPages = {};
+  alert(idx.length + 'ページを「' + notebooks[t].name + '」の最後に' + (copy ? 'コピー' : '移動') + 'しました');
+  afterPageChange();
+}
+
+// ---------- 描画の共通処理 ----------
+// 線 {type:'pen', color, w, alpha, pts} / 文字 {type:'text', color, size, x, y, text} / 画像 {type:'image', imgId, rot, x, y, wW, hW}
+// 座標・太さは表示幅に対する割合で持つ（拡大縮小や書き出しに対応）
+function paintItem(ctx, s, W, H) {
+  ctx.globalAlpha = s.alpha || 1;
+  if (s.type === 'image') {
+    var im = images[s.imgId];
+    if (im && im.img) {
+      var bx = s.x * W, by = s.y * H, bw = s.wW * W, bh = s.hW * W, r = s.rot || 0;
+      if (!r) ctx.drawImage(im.img, bx, by, bw, bh);
+      else {
+        ctx.save();
+        ctx.translate(bx + bw / 2, by + bh / 2);
+        ctx.rotate(r * Math.PI / 2);
+        var iw = (r % 2) ? bh : bw, ih = (r % 2) ? bw : bh;
+        ctx.drawImage(im.img, -iw / 2, -ih / 2, iw, ih);
+        ctx.restore();
+      }
+    }
+  } else if (s.type === 'text') {
+    ctx.font = (s.size * W) + 'px sans-serif';
+    ctx.fillStyle = s.color; ctx.textBaseline = 'top';
+    var lines = s.text.split('\n');
+    for (var i = 0; i < lines.length; i++) ctx.fillText(lines[i], s.x * W, s.y * H + i * s.size * W * 1.25);
+  } else {
+    ctx.strokeStyle = s.color; ctx.lineWidth = s.w * W;
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    var p0 = s.pts[0];
+    ctx.moveTo(p0[0] * W, p0[1] * H);
+    if (s.pts.length === 1) ctx.lineTo(p0[0] * W, p0[1] * H);
+    for (var k = 1; k < s.pts.length; k++) ctx.lineTo(s.pts[k][0] * W, s.pts[k][1] * H);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+function redrawStrokes(i) { // i番目のページの書き込みを描き直す（省略時は今のページ）
+  if (i === undefined) i = cur;
+  var pg = pages[i];
+  if (!pg || !pg.rendered) return;
+  pg.dctx.clearRect(0, 0, pg.w, pg.h);
+  (strokes[items[i].id] || []).forEach(function (s) { paintItem(pg.dctx, s, pg.w, pg.h); });
+  if (i === cur) {
+    if (current) paintItem(pg.dctx, current, pg.w, pg.h);
+    drawLassoOverlay(pg);
+  }
+}
+function activate(i) { // 操作するページを「今のページ」にする
+  if (i !== cur) { var old = cur; cur = i; clearSel(); redrawStrokes(old); updateInfo(); }
+  var pg = pages[i];
+  if (!pg.rendered) renderPage(i);
+  dctx = pg.dctx; displayW = pg.w; displayH = pg.h;
+}
+function textBox(s) {
+  dctx.font = (s.size * displayW) + 'px sans-serif';
+  var lines = s.text.split('\n'), w = 0;
+  lines.forEach(function (l) { w = Math.max(w, dctx.measureText(l).width); });
+  return { x: s.x * displayW, y: s.y * displayH, w: w, h: s.size * displayW * 1.25 * lines.length };
+}
+function itemBox(s) {
+  if (s.type === 'text') return textBox(s);
+  if (s.type === 'image') return { x: s.x * displayW, y: s.y * displayH, w: s.wW * displayW, h: s.hW * displayW };
+  var m = s.w * displayW / 2, x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  s.pts.forEach(function (q) {
+    var x = q[0] * displayW, y = q[1] * displayH;
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  });
+  return { x: x0 - m, y: y0 - m, w: x1 - x0 + 2 * m, h: y1 - y0 + 2 * m };
+}
+function boxHit(s, px, py) {
+  var b = itemBox(s);
+  return px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h;
+}
+
+// ---------- 取り消し・やり直し ----------
+function curId() { return items[cur].id; }
+function curStrokes() { var id = curId(); return strokes[id] || (strokes[id] = []); }
+function hist() { var id = curId(); return hists[id] || (hists[id] = { undo: [], redo: [] }); }
+function snapshot() {
+  var h = hist();
+  h.undo.push(JSON.stringify(curStrokes()));
+  if (h.undo.length > 40) h.undo.shift();
+  h.redo = [];
+}
+function undo() {
+  if (!items.length) return;
+  activate(cur);
+  var h = hist();
+  if (!h.undo.length) return;
+  h.redo.push(JSON.stringify(curStrokes()));
+  strokes[curId()] = JSON.parse(h.undo.pop());
+  clearSel(); redrawStrokes(); scheduleSave();
+}
+function redo() {
+  if (!items.length) return;
+  activate(cur);
+  var h = hist();
+  if (!h.redo.length) return;
+  h.undo.push(JSON.stringify(curStrokes()));
+  strokes[curId()] = JSON.parse(h.redo.pop());
+  clearSel(); redrawStrokes(); scheduleSave();
+}
+
+// ---------- 消しゴム ----------
+function eraseAt(p) {
+  var list = curStrokes();
+  var px = p[0] * displayW, py = p[1] * displayH;
+  var r = Math.max(8, widthPx * 2.5); // 消しゴムの大きさは太さスライダーに連動
+  var out = [], changed = false;
+  list.forEach(function (s) {
+    if (s.type !== 'pen') { // 文字・画像
+      if (eraseMode !== 'hl' && boxHit(s, px, py)) changed = true; else out.push(s);
+      return;
+    }
+    if (eraseMode === 'hl' && !(s.alpha < 1)) { out.push(s); return; } // 蛍光ペンだけ消す
+    var inside = s.pts.map(function (q) {
+      var dx = (q[0] - p[0]) * displayW, dy = (q[1] - p[1]) * displayH;
+      var rr = r + s.w * displayW / 2;
+      return dx * dx + dy * dy < rr * rr;
+    });
+    if (!inside.some(function (v) { return v; })) { out.push(s); return; }
+    changed = true;
+    if (eraseMode !== 'area') return; // 線ごと消す
+    var seg = []; // 触れた所だけ：触れた点を抜いて、残りを分割する
+    for (var i = 0; i < s.pts.length; i++) {
+      if (inside[i]) {
+        if (seg.length >= 2) out.push({ type: 'pen', color: s.color, w: s.w, alpha: s.alpha, pts: seg });
+        seg = [];
+      } else seg.push(s.pts[i]);
+    }
+    if (seg.length >= 2) out.push({ type: 'pen', color: s.color, w: s.w, alpha: s.alpha, pts: seg });
+  });
+  if (changed) { strokes[curId()] = out; redrawStrokes(); }
+}
+
+// ---------- 図形（線・四角・丸を自動で整える） ----------
+function densify(out, a, b) {
+  var n = Math.max(2, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 6));
+  for (var i = 0; i <= n; i++) out.push([a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n]);
+}
+function recognise(st) {
+  var P = st.pts.map(function (q) { return [q[0] * displayW, q[1] * displayH]; });
+  var len = 0, i;
+  for (i = 1; i < P.length; i++) len += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
+  if (len < 12) return st;
+  var a = P[0], b = P[P.length - 1], d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  P.forEach(function (q) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); });
+  var out = [];
+  if (d < 0.25 * len && len > 40) { // 閉じた形：丸か四角
+    var cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, rx = Math.max(1, (x1 - x0) / 2), ry = Math.max(1, (y1 - y0) / 2);
+    var dev = 0;
+    P.forEach(function (q) { dev += Math.abs(Math.sqrt(Math.pow((q[0] - cx) / rx, 2) + Math.pow((q[1] - cy) / ry, 2)) - 1); });
+    dev /= P.length;
+    if (dev < 0.1) { // 丸・だ円（ほぼ同じ半径なら正円にする）
+      if (Math.abs(rx - ry) / Math.max(rx, ry) < 0.15) rx = ry = (rx + ry) / 2;
+      for (i = 0; i <= 72; i++) out.push([cx + rx * Math.cos(i * Math.PI / 36), cy + ry * Math.sin(i * Math.PI / 36)]);
+    } else { // 四角
+      var c = [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]];
+      for (i = 0; i < 4; i++) densify(out, c[i], c[i + 1]);
+    }
+  } else if (d > 0.85 * len) { // まっすぐな線（ほぼ水平・垂直なら揃える）
+    var dx = b[0] - a[0], dy = b[1] - a[1];
+    if (Math.abs(dy) < Math.abs(dx) * 0.08) { a = [a[0], (a[1] + b[1]) / 2]; b = [b[0], a[1]]; }
+    else if (Math.abs(dx) < Math.abs(dy) * 0.08) { a = [(a[0] + b[0]) / 2, a[1]]; b = [a[0], b[1]]; }
+    densify(out, a, b);
+  } else return st; // どれでもなければ、書いたままにする
+  st.pts = out.map(function (q) { return [q[0] / displayW, q[1] / displayH]; });
+  return st;
+}
+
+// ---------- なげなわ（選択・移動・拡大縮小・回転・切り抜き） ----------
+function clearSel() { sel = null; lassoPts = null; moving = null; scaling = null; cropping = null; }
+var HANDLE = 16; // 拡大縮小つまみの大きさ
+function selBox() {
+  if (!sel || !sel.length) return null;
+  var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  sel.forEach(function (s) {
+    var b = itemBox(s);
+    if (b.x < x0) x0 = b.x; if (b.y < y0) y0 = b.y;
+    if (b.x + b.w > x1) x1 = b.x + b.w; if (b.y + b.h > y1) y1 = b.y + b.h;
+  });
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+function handleRect() {
+  var b = selBox();
+  if (!b) return null;
+  return { x: b.x + b.w + 6 - HANDLE / 2, y: b.y + b.h + 6 - HANDLE / 2, w: HANDLE, h: HANDLE };
+}
+function drawLassoOverlay(pg) {
+  var c = pg.dctx;
+  c.save();
+  c.lineWidth = 1.5; c.strokeStyle = '#2060e0'; c.setLineDash([6, 4]);
+  if (lassoPts && lassoPts.length > 1) {
+    c.beginPath(); c.moveTo(lassoPts[0][0] * pg.w, lassoPts[0][1] * pg.h);
+    for (var i = 1; i < lassoPts.length; i++) c.lineTo(lassoPts[i][0] * pg.w, lassoPts[i][1] * pg.h);
+    c.stroke();
+  }
+  var b = selBox();
+  if (b) {
+    c.strokeRect(b.x - 6, b.y - 6, b.w + 12, b.h + 12);
+    var h = handleRect();
+    c.setLineDash([]); c.fillStyle = '#2060e0';
+    c.fillRect(h.x, h.y, h.w, h.h); // 右下のつまみ
+  }
+  if (cropping && cropping.rect) {
+    var r = cropping.rect;
+    c.setLineDash([5, 3]); c.strokeStyle = '#e02020'; c.lineWidth = 2;
+    c.strokeRect(r.x, r.y, r.w, r.h);
+  }
+  c.restore();
+}
+function inPolygon(poly, x, y) {
+  var inside = false;
+  for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    var xi = poly[i][0], yi = poly[i][1], xj = poly[j][0], yj = poly[j][1];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+function finishLasso() {
+  var poly = lassoPts, list = curStrokes();
+  lassoPts = null; sel = null;
+  var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  poly.forEach(function (q) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); });
+  if (poly.length < 3 || ((x1 - x0) * displayW < 12 && (y1 - y0) * displayH < 12)) {
+    // タップ：指の下にある一番上のものを選ぶ
+    var px = poly[0][0] * displayW, py = poly[0][1] * displayH;
+    for (var i = list.length - 1; i >= 0; i--) {
+      if (boxHit(list[i], px, py)) { sel = [list[i]]; break; }
+    }
+  } else {
+    sel = list.filter(function (s) {
+      if (s.type !== 'pen') {
+        var b = itemBox(s);
+        return inPolygon(poly, (b.x + b.w / 2) / displayW, (b.y + b.h / 2) / displayH);
+      }
+      var n = 0;
+      s.pts.forEach(function (q) { if (inPolygon(poly, q[0], q[1])) n++; });
+      return n > s.pts.length / 2; // 半分より多く囲まれていれば選択
+    });
+    if (!sel.length) sel = null;
+  }
+  redrawStrokes();
+}
+function moveSel(dx, dy) {
+  sel.forEach(function (s) {
+    if (s.type === 'pen') s.pts = s.pts.map(function (q) { return [q[0] + dx, q[1] + dy]; });
+    else { s.x += dx; s.y += dy; }
+  });
+}
+function scaleSel(ox, oy, f) { // 原点(ox,oy)を中心に f 倍する
+  sel.forEach(function (s) {
+    if (s.type === 'pen') {
+      s.pts = s.pts.map(function (q) { return [ox + (q[0] - ox) * f, oy + (q[1] - oy) * f]; });
+      s.w *= f;
+    } else {
+      s.x = ox + (s.x - ox) * f; s.y = oy + (s.y - oy) * f;
+      if (s.type === 'text') s.size *= f; else { s.wW *= f; s.hW *= f; }
+    }
+  });
+}
+function selRotate() { // 選択したものを右に90度回す（文字は位置だけ動きます）
+  if (!sel) { alert('先になげなわで選択してください'); return; }
+  activate(cur);
+  snapshot();
+  var b = selBox(), cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+  function rot(x, y) { return [cx - (y - cy), cy + (x - cx)]; }
+  sel.forEach(function (s) {
+    if (s.type === 'pen') {
+      s.pts = s.pts.map(function (q) { var r = rot(q[0] * displayW, q[1] * displayH); return [r[0] / displayW, r[1] / displayH]; });
+    } else {
+      var ib = itemBox(s), c = rot(ib.x + ib.w / 2, ib.y + ib.h / 2);
+      if (s.type === 'image') {
+        var t = s.wW; s.wW = s.hW; s.hW = t;
+        s.rot = ((s.rot || 0) + 1) % 4;
+        s.x = (c[0] - s.wW * displayW / 2) / displayW; s.y = (c[1] - s.hW * displayW / 2) / displayH;
+      } else {
+        s.x = (c[0] - ib.w / 2) / displayW; s.y = (c[1] - ib.h / 2) / displayH;
+      }
+    }
+  });
+  redrawStrokes(); scheduleSave();
+}
+function selCrop() {
+  if (!sel || sel.length !== 1 || sel[0].type !== 'image') { alert('切り抜きたい画像を1枚だけ、なげなわで選んでください（画像をタップでも選べます）'); return; }
+  cropping = { item: sel[0], start: null, rect: null };
+  alert('画像の上を指でなぞって、残したい範囲を四角く囲んでください');
+}
+async function applyCrop() {
+  var s = cropping.item, r = cropping.rect;
+  cropping = null;
+  if (!r || r.w < 8 || r.h < 8) { redrawStrokes(); return; }
+  try {
+    var im = images[s.imgId].img, b = itemBox(s);
+    var k = (((s.rot || 0) % 2) ? im.height : im.width) / b.w; // 元画像の解像度に合わせる
+    var c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(r.w * k)); c.height = Math.max(1, Math.round(r.h * k));
+    var cx = c.getContext('2d');
+    cx.scale(k, k); cx.translate(-r.x, -r.y);
+    paintItem(cx, s, displayW, displayH);
+    var id = await storeImage(c.toDataURL('image/png'));
+    snapshot();
+    s.imgId = id; s.rot = 0;
+    s.x = r.x / displayW; s.y = r.y / displayH; s.wW = r.w / displayW; s.hW = r.h / displayW;
+    scheduleSave();
+  } catch (e) { alert('切り抜きに失敗しました: ' + e.message); }
+  redrawStrokes();
+}
+function selDelete() {
+  if (!sel) return;
+  activate(cur);
+  snapshot();
+  strokes[curId()] = curStrokes().filter(function (s) { return sel.indexOf(s) < 0; });
+  sel = null; redrawStrokes(); scheduleSave();
+}
+function selCopy() {
+  if (!sel) { alert('先になげなわで囲んで選択してください'); return; }
+  clipboard = JSON.stringify(sel);
+  alert('コピーしました。貼り付けたいページで「貼り付け」を押してください');
+}
+function selPaste() {
+  if (!clipboard || !items.length) return;
+  activate(cur);
+  snapshot();
+  var list = JSON.parse(clipboard);
+  list.forEach(function (s) { // 少しずらして貼り付け
+    if (s.type === 'pen') s.pts = s.pts.map(function (q) { return [q[0] + 0.02, q[1] + 0.02]; });
+    else { s.x += 0.02; s.y += 0.02; }
+  });
+  Array.prototype.push.apply(curStrokes(), list);
+  sel = list;
+  redrawStrokes(); scheduleSave();
+}
+
+// ---------- タッチ操作（編集モード） ----------
+var eraseSnap = false, activeId = null;
+function pageIndexOf(target) {
+  var el = target && target.closest ? target.closest('.page') : null;
+  return el ? Number(el.getAttribute('data-i')) : -1;
+}
+function pos(t) {
+  var r = pages[cur].draw.getBoundingClientRect();
+  return [(t.clientX - r.left) / displayW, (t.clientY - r.top) / displayH];
+}
+function findTouch(list, id) {
+  for (var i = 0; i < list.length; i++) if (list[i].identifier === id) return list[i];
+  return null;
+}
+// 手のひら防止：書いてよいタッチかどうか
+function allowed(t) {
+  if (prefs.palm === 'pencil') return t.touchType === 'stylus';
+  if (prefs.palm === 'palm') {
+    if (t.touchType === 'stylus') return true;
+    return !(t.radiusX > 28 || t.radiusY > 28); // 接地面が大きいタッチは手のひらとみなす
+  }
+  return true;
+}
+function gestureLen() { return current ? current.pts.length : (lassoPts ? lassoPts.length : 99); }
+function cancelGesture() {
+  activeId = null; current = null; lassoPts = null;
+  if (moving || scaling) { moving = null; scaling = null; scheduleSave(); }
+  if (eraseSnap) { eraseSnap = false; scheduleSave(); }
+  if (cropping) { cropping.start = null; cropping.rect = null; }
+  redrawStrokes();
+}
+stage.addEventListener('touchstart', function (e) {
+  if (mode !== 'edit' || tool === 'text') return;
+  var t = e.changedTouches[0];
+  if (activeId !== null) { // 2本目のタッチ
+    if (prefs.palm !== 'off' && (!allowed(t) || gestureLen() >= 4)) { e.preventDefault(); return; } // 手のひらは無視して書き続ける
+    cancelGesture(); return; // 2本指：書くのをやめてスクロール
+  }
+  if (prefs.palm === 'off' && e.touches.length > 1) return;
+  var i = pageIndexOf(e.target);
+  if (i < 0 || !allowed(t)) return;
+  e.preventDefault();
+  activeId = t.identifier;
+  activate(i);
+  var p = pos(t), px = p[0] * displayW, py = p[1] * displayH;
+  if (tool === 'lasso') {
+    if (cropping) { cropping.start = [px, py]; cropping.rect = null; return; }
+    var b = selBox(), hr = handleRect();
+    if (hr && px >= hr.x - 12 && px <= hr.x + hr.w + 12 && py >= hr.y - 12 && py <= hr.y + hr.h + 12) {
+      snapshot(); // つまみ：枠の左上を原点に拡大縮小
+      scaling = { ox: (b.x - 6) / displayW, oy: (b.y - 6) / displayH, last: p, moved: false };
+    } else if (b && px >= b.x - 10 && px <= b.x + b.w + 10 && py >= b.y - 10 && py <= b.y + b.h + 10) {
+      snapshot(); moving = { last: p, moved: false }; // 枠の中：移動
+    } else {
+      sel = null; lassoPts = [p]; // 枠の外：新しく囲む
+    }
+    redrawStrokes();
+    return;
+  }
+  if (tool === 'eraser') { snapshot(); eraseSnap = true; eraseAt(p); return; }
+  var hl = (tool === 'hl');
+  current = { type: 'pen', color: hl ? hlColor : color, w: (hl ? widthPx * 4 : widthPx) / displayW, alpha: hl ? 0.35 : 1, pts: [p] };
+  redrawStrokes();
+}, { passive: false });
+stage.addEventListener('touchmove', function (e) {
+  if (activeId === null) return;
+  var t = findTouch(e.touches, activeId);
+  if (!t) return;
+  e.preventDefault();
+  var p = pos(t);
+  if (tool === 'lasso') {
+    if (cropping && cropping.start) {
+      var ib = itemBox(cropping.item), sx = cropping.start[0], sy = cropping.start[1], qx = p[0] * displayW, qy = p[1] * displayH;
+      var rx0 = Math.max(ib.x, Math.min(sx, qx)), ry0 = Math.max(ib.y, Math.min(sy, qy));
+      var rx1 = Math.min(ib.x + ib.w, Math.max(sx, qx)), ry1 = Math.min(ib.y + ib.h, Math.max(sy, qy));
+      cropping.rect = { x: rx0, y: ry0, w: Math.max(0, rx1 - rx0), h: Math.max(0, ry1 - ry0) };
+    } else if (scaling) {
+      var d0 = Math.max(1, Math.hypot((scaling.last[0] - scaling.ox) * displayW, (scaling.last[1] - scaling.oy) * displayH));
+      var d1 = Math.max(1, Math.hypot((p[0] - scaling.ox) * displayW, (p[1] - scaling.oy) * displayH));
+      scaleSel(scaling.ox, scaling.oy, d1 / d0);
+      scaling.last = p; scaling.moved = true;
+    } else if (moving) {
+      moveSel(p[0] - moving.last[0], p[1] - moving.last[1]);
+      moving.last = p; moving.moved = true;
+    } else if (lassoPts) lassoPts.push(p);
+    redrawStrokes();
+    return;
+  }
+  if (tool === 'eraser') { eraseAt(p); return; }
+  if (!current) return;
+  current.pts.push(p);
+  if (current.alpha < 1) { redrawStrokes(); return; }
+  var a = current.pts[current.pts.length - 2];
+  dctx.strokeStyle = current.color; dctx.lineWidth = current.w * displayW;
+  dctx.lineCap = 'round'; dctx.lineJoin = 'round';
+  dctx.beginPath(); dctx.moveTo(a[0] * displayW, a[1] * displayH); dctx.lineTo(p[0] * displayW, p[1] * displayH); dctx.stroke();
+}, { passive: false });
+function endTouch(e) {
+  if (activeId === null || !findTouch(e.changedTouches, activeId)) return;
+  activeId = null;
+  if (tool === 'lasso') {
+    if (cropping) { if (cropping.start) applyCrop(); }
+    else if (scaling) { if (!scaling.moved) hist().undo.pop(); else scheduleSave(); scaling = null; }
+    else if (moving) { if (!moving.moved) hist().undo.pop(); else scheduleSave(); moving = null; }
+    else if (lassoPts) finishLasso();
+    return;
+  }
+  if (eraseSnap) { eraseSnap = false; scheduleSave(); }
+  if (current) {
+    snapshot();
+    curStrokes().push(tool === 'shape' ? recognise(current) : current);
+    current = null;
+    redrawStrokes(); scheduleSave();
+  }
+}
+stage.addEventListener('touchend', endTouch);
+stage.addEventListener('touchcancel', endTouch);
+
+// 文字ツール：タップで入力、既存の文字をタップで編集（空にすると削除）
+stage.addEventListener('click', function (e) {
+  if (mode !== 'edit' || tool !== 'text') return;
+  var i = pageIndexOf(e.target);
+  if (i < 0) return;
+  activate(i);
+  var r = pages[i].draw.getBoundingClientRect();
+  var p = [(e.clientX - r.left) / displayW, (e.clientY - r.top) / displayH];
+  var px = p[0] * displayW, py = p[1] * displayH;
+  var list = curStrokes(), hit = null;
+  for (var k = list.length - 1; k >= 0; k--) {
+    if (list[k].type === 'text' && boxHit(list[k], px, py)) { hit = list[k]; break; }
+  }
+  var input = prompt(hit ? '文字を編集（空にすると削除）' : '入力する文字', hit ? hit.text : '');
+  if (input === null) return;
+  snapshot();
+  if (hit) {
+    if (input.trim() === '') strokes[curId()] = list.filter(function (s) { return s !== hit; });
+    else hit.text = input;
+  } else if (input.trim() !== '') {
+    list.push({ type: 'text', color: color, size: textPx / displayW, x: p[0], y: p[1], text: input });
+  }
+  redrawStrokes(); scheduleSave();
+});
+
+// ---------- 書き出し（開いているノートの全ページを1つのPDFに） ----------
+function dataUrlToBytes(u) {
+  var b = atob(u.split(',')[1]), a = new Uint8Array(b.length);
+  for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i);
+  return a;
+}
+async function exportPdf() {
+  if (!items.length) { alert('ページがありません'); return; }
+  var w = window.open('', '_blank'); // タップ直後に開いてブロックを避ける
+  try {
+    var out = await PDFLib.PDFDocument.create();
+    var srcCache = {}, S = 2;
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i], page;
+      if (it.blank) {
+        page = out.addPage([it.pw || BLANK_W, it.ph || BLANK_H]);
+        if (it.bg && it.bg !== '#ffffff') {
+          var bn = parseInt(it.bg.slice(1), 16);
+          page.drawRectangle({ x: 0, y: 0, width: page.getWidth(), height: page.getHeight(), color: PDFLib.rgb(((bn >> 16) & 255) / 255, ((bn >> 8) & 255) / 255, (bn & 255) / 255) });
+        }
+      } else {
+        if (!srcCache[it.docId]) srcCache[it.docId] = await PDFLib.PDFDocument.load(docs[it.docId].bytes.slice(0), { ignoreEncryption: true });
+        var copied = await out.copyPages(srcCache[it.docId], [it.pageIndex]);
+        page = out.addPage(copied[0]);
+      }
+      var size = page.getSize();
+      var list = strokes[it.id] || [];
+      if (list.length) {
+        var c = document.createElement('canvas');
+        c.width = Math.round(size.width * S); c.height = Math.round(size.height * S);
+        var cx = c.getContext('2d');
+        cx.setTransform(S, 0, 0, S, 0, 0);
+        list.forEach(function (s) { paintItem(cx, s, size.width, size.height); });
+        var png = await out.embedPng(dataUrlToBytes(c.toDataURL('image/png')));
+        page.drawImage(png, { x: 0, y: 0, width: size.width, height: size.height });
+        c.width = 0;
+      }
+    }
+    var bytes = await out.save();
+    if (w) w.location.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+  } catch (err) {
+    if (w) w.close();
+    alert('書き出しに失敗しました: ' + err.message);
+  }
+}
+
+// ---------- 起動 ----------
+(async function init() {
+  try { await loadState(); await loadImages(); } catch (e) { console.log(e); }
+  if (!notebooks.length) { notebooks = [{ id: newId('n'), name: 'ノート1', items: [] }]; items = notebooks[0].items; }
+  // 以前の版で保存したPDFページは縦横比が未記録なので、ここで測る
+  for (var n = 0; n < notebooks.length; n++) {
+    var list = notebooks[n].items;
+    for (var i = 0; i < list.length; i++) {
+      var it = list[i];
+      if (!it.blank && !it.ar) {
+        try {
+          var vp = (await docs[it.docId].pdf.getPage(it.pageIndex + 1)).getViewport({ scale: 1 });
+          it.ar = vp.height / vp.width;
+        } catch (e) { it.ar = BLANK_H / BLANK_W; }
+      }
+    }
+  }
+  normalizeTools(); applyTools(); applyBodyClass(); setTool('pen');
+  renderSwatches(); renderTabs(); applyView();
+  rebuild();
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+})();
+</script>
+</body>
+</html>
