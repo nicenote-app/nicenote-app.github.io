@@ -83,6 +83,9 @@ body.bottom.edit #stage{top:0;bottom:140px}
 body.bottom #panel,body.bottom #settings{top:0;bottom:44px}
 body.bottom #picker{top:auto;bottom:144px}
 body.bottom #menu{top:auto;bottom:48px}
+/* ページの白黒反転（黒い背景に白い文字）。表示だけで、書き出すPDFは変わらない */
+body.pdark .page{background:#000}
+body.pdark .page .base{-webkit-filter:invert(1) hue-rotate(180deg);filter:invert(1) hue-rotate(180deg)}
 /* ダークモード */
 body.dark{background:#1b1b1b}
 body.dark #bar1{background:#111}
@@ -115,6 +118,7 @@ body.dark .cell.sel{background:#34507a}
   <button class="mi" onclick="addNotebook()">新しいノートを作る</button>
   <button class="mi" onclick="closeMenu();togglePanel()">ページ一覧・整理</button>
   <button class="mi" id="bView" onclick="closeMenu();toggleView()">表示：縦スクロール</button>
+  <button class="mi" id="bPdark" onclick="closeMenu();togglePdark()">ページを黒い背景にする（白黒反転）</button>
   <button class="mi" onclick="closeMenu();exportPdf()">PDFに書き出す</button>
   <button class="mi" onclick="closeMenu();exportBackup()">バックアップを保存（.nicenote）</button>
   <label class="mi">バックアップを読み込む<input type="file" id="bkFile" style="display:none"></label>
@@ -215,7 +219,7 @@ var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
 var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
-var APP_VERSION = '21';
+var APP_VERSION = '22';
 var ZOOM_MAX = 4;
 var SIZES = { 'A4': [595, 842], 'A5': [420, 595], 'B5': [516, 729], 'A3': [842, 1191], 'Letter': [612, 792], '正方形': [595, 595] };
 var PAPERS = ['#ffffff', '#fdf6e3', '#e8f4e8', '#e6f0fb', '#fde8ee', '#d9d9d9', '#1e1e1e'];
@@ -289,10 +293,24 @@ function updateApp() {
   navigator.serviceWorker.getRegistration().then(function (r) { return r ? r.update() : null; })
     .then(function () { setTimeout(done, 1500); }, done);
 }
+// ページの白黒反転：PDFと用紙は色を反転して表示し、自分の書き込みは黒と白だけ入れ替える
+var paintDark = false; // 画面に描くときだけ true（書き出し・サムネイルでは元の色のまま）
+function inkColor(c) {
+  if (!paintDark) return c;
+  var l = String(c).toLowerCase();
+  return l === '#000000' ? '#ffffff' : (l === '#ffffff' ? '#000000' : c);
+}
+function togglePdark() {
+  prefs.pdark = !prefs.pdark;
+  applyBodyClass(); scheduleSave();
+  pages.forEach(function (pg, i) { if (pg.rendered) redrawStrokes(i); });
+  if (document.getElementById('settings').style.display === 'block') renderSettings();
+}
 function toggleMenu() { var m = document.getElementById('menu'); m.style.display = (m.style.display === 'block') ? 'none' : 'block'; }
 function closeMenu() { document.getElementById('menu').style.display = 'none'; }
 function applyBodyClass() {
-  document.body.className = [(mode === 'edit') ? 'edit' : '', prefs.dark ? 'dark' : '', prefs.bottom ? 'bottom' : ''].join(' ');
+  document.body.className = [(mode === 'edit') ? 'edit' : '', prefs.dark ? 'dark' : '', prefs.bottom ? 'bottom' : '', prefs.pdark ? 'pdark' : ''].join(' ');
+  document.getElementById('bPdark').textContent = prefs.pdark ? 'ページを白い背景に戻す' : 'ページを黒い背景にする（白黒反転）';
 }
 function normalizeTools() { // 保存された並びに、足りない道具を補う
   var seen = {}, out = [];
@@ -331,6 +349,7 @@ function renderSettings() {
     '<button onclick="updateApp()">最新版に更新する（オンラインで押してください）</button>' +
     '<h3>表示</h3>' +
     '<button onclick="setPref(\'dark\')">ダークモード：' + (prefs.dark ? 'オン' : 'オフ') + '</button>' +
+    '<button onclick="togglePdark()">ページの白黒反転：' + (prefs.pdark ? 'オン' : 'オフ') + '</button>' +
     '<button onclick="setPref(\'bottom\')">ツールバーの位置：' + (prefs.bottom ? '下' : '上') + '</button>' +
     '<button onclick="prefs.fshow=(prefs.fshow===false);placeFloat();renderSettings();scheduleSave()">戻る・進むの丸ボタン：' + (prefs.fshow === false ? '非表示' : '表示') + '</button>' +
     '<button onclick="prefs.fpos=null;placeFloat();scheduleSave()">丸ボタンの位置を元に戻す</button>' +
@@ -1051,11 +1070,11 @@ function paintItem(ctx, s, W, H) {
     }
   } else if (s.type === 'text') {
     ctx.font = (s.size * W) + 'px sans-serif';
-    ctx.fillStyle = s.color; ctx.textBaseline = 'top';
+    ctx.fillStyle = inkColor(s.color); ctx.textBaseline = 'top';
     var lines = s.text.split('\n');
     for (var i = 0; i < lines.length; i++) ctx.fillText(lines[i], s.x * W, s.y * H + i * s.size * W * 1.25);
   } else {
-    ctx.strokeStyle = s.color; ctx.lineWidth = s.w * W;
+    ctx.strokeStyle = inkColor(s.color); ctx.lineWidth = s.w * W;
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     ctx.beginPath();
     var p0 = s.pts[0];
@@ -1071,11 +1090,14 @@ function redrawStrokes(i) { // i番目のページの書き込みを描き直す
   var pg = pages[i];
   if (!pg || !pg.rendered) return;
   pg.dctx.clearRect(0, 0, pg.w, pg.h);
+  paintDark = !!prefs.pdark;
   (strokes[items[i].id] || []).forEach(function (s) { paintItem(pg.dctx, s, pg.w, pg.h); });
   if (i === cur) {
     if (current) paintItem(pg.dctx, current, pg.w, pg.h);
+    paintDark = false;
     drawLassoOverlay(pg);
   }
+  paintDark = false;
 }
 function activate(i) { // 操作するページを「今のページ」にする
   if (i !== cur) { var old = cur; cur = i; clearSel(); redrawStrokes(old); updateInfo(); }
@@ -1488,7 +1510,8 @@ stage.addEventListener('touchmove', function (e) {
   current.pts.push(p);
   if (current.alpha < 1) { redrawStrokes(); return; }
   var a = current.pts[current.pts.length - 2];
-  dctx.strokeStyle = current.color; dctx.lineWidth = current.w * displayW;
+  dctx.strokeStyle = prefs.pdark ? (paintDark = true, inkColor(current.color)) : current.color; paintDark = false;
+  dctx.lineWidth = current.w * displayW;
   dctx.lineCap = 'round'; dctx.lineJoin = 'round';
   dctx.beginPath(); dctx.moveTo(a[0] * displayW, a[1] * displayH); dctx.lineTo(p[0] * displayW, p[1] * displayH); dctx.stroke();
 }, { passive: false });

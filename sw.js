@@ -1,4 +1,4 @@
-var CACHE = 'pdfmemo-v21';
+var CACHE = 'pdfmemo-v22';
 var LOCAL = ['./', './index.html', './manifest.json', './icon-180.png'];
 var CDN = [
   'https://cdn.jsdelivr.net/npm/pdfjs-dist@2.16.105/legacy/build/pdf.min.js',
