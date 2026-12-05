@@ -24,7 +24,7 @@ self.addEventListener('fetch', function (e) {
   if (req.url.indexOf(self.location.origin) === 0) {
     // アプリ本体：オンラインなら最新を取りに行き、だめなら保存してある版を使う（オフライン対応）
     e.respondWith(Promise.race([
-      fetch(req, { cache: 'no-cache' }),
+      fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }),
       new Promise(function (_, rej) { setTimeout(rej, 4000); })
     ]).then(function (res) {
       if (res && res.ok) { var copy = res.clone(); caches.open(CACHE).then(function (c) { c.put(req, copy); }); }
