@@ -169,6 +169,11 @@ body.dark .cell.sel{background:#34507a}
     <option value="tri">三角</option>
     <option value="auto">手書きを整える（線・丸・四角・三角）</option>
   </select><span class="lbl">指でなぞって描く</span><span class="sep"></span></span>
+  <span class="tg og" data-for="pen hl"><select id="snapMode" onchange="prefs.snapMode=this.value;scheduleSave()">
+    <option value="hold">図形：書いて止めると整える</option>
+    <option value="release">図形：指を離すと整える</option>
+    <option value="off">図形：整えない</option>
+  </select><span class="sep"></span></span>
   <span class="tg og" data-for="lasso">
     <button onclick="selDelete()">削除</button>
     <button onclick="selCopy()">コピー</button>
@@ -257,7 +262,7 @@ var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
 var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
-var APP_VERSION = '27';
+var APP_VERSION = '28';
 var PDFJS_BASE = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@2.16.105/';
 // PDFを開く。フォントが埋め込まれていないPDF（日本語の小さな文字など）も表示できるように、
 // 文字コード表（CMap）と標準フォントの置き場所を渡す
@@ -453,9 +458,6 @@ function renderSettings() {
     '<h3>PDFの書き出し</h3>' +
     '<button onclick="prefs.flat=!prefs.flat;renderSettings();scheduleSave()">線の書き出し方：' + (prefs.flat ? '画像として焼き付ける' : '編集できる線（注釈）') + '</button>' +
     '<div class="note">「編集できる線」は、線を1本ずつPDFの注釈として入れます。拡大してもぼやけず、注釈に対応したアプリやナイスノートで1本ずつ消せます。「焼き付ける」は、どのアプリでも同じに見える画像として入れます。文字と写真は、どちらの場合も画像として入ります。</div>' +
-    '<h3>手書きの図形</h3>' +
-    '<button onclick="prefs.holdSnap=(prefs.holdSnap===false);renderSettings();scheduleSave()">書いて止めると図形に整える：' + (prefs.holdSnap === false ? 'オフ' : 'オン') + '</button>' +
-    '<div class="note">ペンや蛍光ペンで線・丸・四角・三角を書き、指を離さずに少し止めると、きれいな形に整います。</div>' +
     '<h3>手のひら防止</h3>' +
     '<select onchange="prefs.palm=this.value;scheduleSave()">' + [['off', 'オフ'], ['palm', 'オン（書いている間、手や大きなタッチを無視）'], ['pencil', 'Apple Pencilでだけ書く（指はスクロール）']].map(function (o) {
       return '<option value="' + o[0] + '"' + (prefs.palm === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
@@ -1478,6 +1480,12 @@ function bestTriangle(P) {
   }
   return best;
 }
+// 線の大きさ（たて・よこの長いほう、画面上のピクセル）
+function strokeSpan(st) {
+  var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  st.pts.forEach(function (q) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); });
+  return Math.max((x1 - x0) * displayW, (y1 - y0) * displayH);
+}
 // 手書きの線を、直線・丸・四角・三角のうち一番近い形に整える。どれにも似ていなければそのまま
 function recognise(st) {
   var P = st.pts.map(function (q) { return [q[0] * displayW, q[1] * displayH]; });
@@ -1692,13 +1700,13 @@ var eraseSnap = false, activeId = null, holdTimer = null;
 // ペン・蛍光ペンで書いたあと、指を離さずに少し止めると、線・丸・四角・三角に整える
 function armHold() {
   clearTimeout(holdTimer);
-  if (prefs.holdSnap === false || (tool !== 'pen' && tool !== 'hl')) return;
+  if (prefs.snapMode !== 'hold' || (tool !== 'pen' && tool !== 'hl')) return;
   holdTimer = setTimeout(function () {
     if (!current || current.start || current.snapped || activeId === null) return;
     var before = current.pts;
     recognise(current);
     if (current.pts !== before) { current.snapped = true; redrawStrokes(); } // 整ったら、離すまでそのまま
-  }, 600);
+  }, 450);
 }
 function pageIndexOf(target) {
   var el = target && target.closest ? target.closest('.page') : null;
@@ -1796,7 +1804,7 @@ stage.addEventListener('touchmove', function (e) {
   if (!current || current.snapped) return;
   if (!current.start) { // 指が止まっているか見る（6px以上動いたら、止まった時間を数え直す）
     var hx = p[0] * displayW, hy = p[1] * displayH;
-    if (!current.anchor || Math.hypot(hx - current.anchor[0], hy - current.anchor[1]) > 6) { current.anchor = [hx, hy]; armHold(); }
+    if (!current.anchor || Math.hypot(hx - current.anchor[0], hy - current.anchor[1]) > 10) { current.anchor = [hx, hy]; armHold(); }
   }
   if (current.start) { // 図形：始点から今の位置までの形を描き直す
     current.pts = shapePts(shapeKind, current.start, [p[0] * displayW, p[1] * displayH]).map(function (q) { return [q[0] / displayW, q[1] / displayH]; });
@@ -1827,7 +1835,9 @@ function endTouch(e) {
     delete current.start; delete current.snapped; delete current.anchor;
     if (isShape && current.pts.length < 3) { current = null; redrawStrokes(); return; } // タップだけなら何も描かない
     snapshot();
-    curStrokes().push((tool === 'shape' && !isShape) ? recognise(current) : current);
+    if (tool === 'shape' && !isShape) recognise(current);
+    else if ((tool === 'pen' || tool === 'hl') && prefs.snapMode === 'release' && strokeSpan(current) >= 70) recognise(current);
+    curStrokes().push(current);
     current = null;
     redrawStrokes(); scheduleSave();
   }
@@ -2092,6 +2102,8 @@ document.getElementById('bkFile').addEventListener('change', async function (e) 
       }
     }
   }
+  if (!prefs.snapMode) prefs.snapMode = (prefs.holdSnap === false) ? 'off' : 'hold'; // 以前の設定を引き継ぐ
+  document.getElementById('snapMode').value = prefs.snapMode;
   normalizeTools(); applyTools(); applyBodyClass(); setTool('pen');
   document.getElementById('bMode').innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-4px;margin-right:5px"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg>書く';
   renderSwatches(); renderTabs(); applyView();
