@@ -257,7 +257,7 @@ var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
 var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
-var APP_VERSION = '26';
+var APP_VERSION = '27';
 var PDFJS_BASE = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@2.16.105/';
 // PDFを開く。フォントが埋め込まれていないPDF（日本語の小さな文字など）も表示できるように、
 // 文字コード表（CMap）と標準フォントの置き場所を渡す
@@ -450,6 +450,9 @@ function renderSettings() {
     '<button onclick="setPref(\'bottom\')">ツールバーの位置：' + (prefs.bottom ? '下' : '上') + '</button>' +
     '<button onclick="prefs.fshow=(prefs.fshow===false);placeFloat();renderSettings();scheduleSave()">戻る・進むの丸ボタン：' + (prefs.fshow === false ? '非表示' : '表示') + '</button>' +
     '<button onclick="prefs.fpos=null;placeFloat();scheduleSave()">丸ボタンの位置を元に戻す</button>' +
+    '<h3>PDFの書き出し</h3>' +
+    '<button onclick="prefs.flat=!prefs.flat;renderSettings();scheduleSave()">線の書き出し方：' + (prefs.flat ? '画像として焼き付ける' : '編集できる線（注釈）') + '</button>' +
+    '<div class="note">「編集できる線」は、線を1本ずつPDFの注釈として入れます。拡大してもぼやけず、注釈に対応したアプリやナイスノートで1本ずつ消せます。「焼き付ける」は、どのアプリでも同じに見える画像として入れます。文字と写真は、どちらの場合も画像として入ります。</div>' +
     '<h3>手書きの図形</h3>' +
     '<button onclick="prefs.holdSnap=(prefs.holdSnap===false);renderSettings();scheduleSave()">書いて止めると図形に整える：' + (prefs.holdSnap === false ? 'オフ' : 'オン') + '</button>' +
     '<div class="note">ペンや蛍光ペンで線・丸・四角・三角を書き、指を離さずに少し止めると、きれいな形に整います。</div>' +
@@ -1880,12 +1883,50 @@ function removeHiddenAnnots(doc, h) {
     });
   } catch (e) { console.log(e); }
 }
+// 画面上の位置（ページに対する割合）を、PDFの中の座標に直す道具。ページの回転と切り抜き枠に対応
+function pageGeom(page) {
+  var b = page.getCropBox(), rot = ((page.getRotation().angle % 360) + 360) % 360;
+  var g = { rot: rot, dispW: (rot % 180) ? b.height : b.width, dispH: (rot % 180) ? b.width : b.height };
+  g.pt = function (fx, fy) {
+    if (rot === 90) return [b.x + fy * b.width, b.y + fx * b.height];
+    if (rot === 180) return [b.x + (1 - fx) * b.width, b.y + fy * b.height];
+    if (rot === 270) return [b.x + (1 - fy) * b.width, b.y + (1 - fx) * b.height];
+    return [b.x + fx * b.width, b.y + (1 - fy) * b.height];
+  };
+  // 画像（左下が原点の 1×1）をページ全体に重ねるための変換
+  g.matrix = (rot === 90) ? [0, b.height, -b.width, 0, b.x + b.width, b.y]
+    : (rot === 180) ? [-b.width, 0, 0, -b.height, b.x + b.width, b.y + b.height]
+    : (rot === 270) ? [0, -b.height, b.width, 0, b.x, b.y + b.height]
+    : [b.width, 0, 0, b.height, b.x, b.y];
+  return g;
+}
+function n2(v) { return (Math.round(v * 100) / 100).toString(); }
+// 線を「PDFの注釈（手書き）」として入れる。ほかのPDFアプリで1本ずつ扱え、拡大してもぼやけない
+function addInkAnnot(out, page, g, s) {
+  var ctx = out.context, P = s.pts.map(function (q) { return g.pt(q[0], q[1]); });
+  var w = Math.max(0.3, s.w * g.dispW), m = w / 2 + 1;
+  var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, flat = [];
+  P.forEach(function (q) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); flat.push(Number(n2(q[0])), Number(n2(q[1]))); });
+  var rect = [x0 - m, y0 - m, x1 + m, y1 + m].map(function (v) { return Number(n2(v)); });
+  var n = parseInt(s.color.slice(1), 16), rgb = [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255].map(function (v) { return Number(n2(v)); });
+  var alpha = (s.alpha < 1) ? s.alpha : 1;
+  // 見た目（どのアプリでも同じに表示されるように、線の絵を付けておく）
+  var c = 'q /GS0 gs ' + rgb.join(' ') + ' RG ' + n2(w) + ' w 1 J 1 j ' + n2(P[0][0]) + ' ' + n2(P[0][1]) + ' m ';
+  if (P.length === 1) c += n2(P[0][0] + 0.1) + ' ' + n2(P[0][1]) + ' l '; // 点だけの線：ごく短い線にして丸い点として描く
+  for (var i = 1; i < P.length; i++) c += n2(P[i][0]) + ' ' + n2(P[i][1]) + ' l ';
+  c += 'S Q';
+  var gs = (alpha < 1) ? { CA: alpha, BM: 'Multiply' } : { CA: 1 }; // 蛍光ペンは下の文字が透けるように重ねる
+  var ap = ctx.register(ctx.stream(c, { Type: 'XObject', Subtype: 'Form', BBox: rect, Resources: { ExtGState: { GS0: gs } } }));
+  var annot = ctx.obj({ Type: 'Annot', Subtype: 'Ink', Rect: rect, InkList: [flat], C: rgb, CA: alpha, BS: { W: Number(n2(w)), S: 'S' }, Border: [0, 0, Number(n2(w))], F: 4, AP: { N: ap } });
+  annot.set(PDFLib.PDFName.of('T'), PDFLib.PDFString.of('NiceNote'));
+  page.node.addAnnot(ctx.register(annot));
+}
 async function exportPdf() {
   if (!items.length) { alert('ページがありません'); return; }
   var w = window.open('', '_blank'); // タップ直後に開いてブロックを避ける
   try {
     var out = await PDFLib.PDFDocument.create();
-    var srcCache = {}, S = 2;
+    var srcCache = {}, S = 2, flatten = !!prefs.flat;
     for (var i = 0; i < items.length; i++) {
       var it = items[i], page;
       if (it.blank) {
@@ -1902,18 +1943,23 @@ async function exportPdf() {
         var copied = await out.copyPages(srcCache[it.docId], [it.pageIndex]);
         page = out.addPage(copied[0]);
       }
-      var size = page.getSize();
       var list = strokes[it.id] || [];
-      if (list.length) {
+      if (!list.length) continue;
+      var g = pageGeom(page);
+      // 画像として重ねるもの：文字と写真（日本語フォントをPDFに入れられないため）。「焼き付け」設定のときは線も含める
+      var raster = flatten ? list : list.filter(function (s) { return s.type !== 'pen'; });
+      if (raster.length) {
         var c = document.createElement('canvas');
-        c.width = Math.round(size.width * S); c.height = Math.round(size.height * S);
+        c.width = Math.round(g.dispW * S); c.height = Math.round(g.dispH * S);
         var cx = c.getContext('2d');
         cx.setTransform(S, 0, 0, S, 0, 0);
-        list.forEach(function (s) { paintItem(cx, s, size.width, size.height); });
+        raster.forEach(function (s) { paintItem(cx, s, g.dispW, g.dispH); });
         var png = await out.embedPng(dataUrlToBytes(c.toDataURL('image/png')));
-        page.drawImage(png, { x: 0, y: 0, width: size.width, height: size.height });
+        var name = page.node.newXObject('NiceNote', png.ref);
+        page.pushOperators(PDFLib.pushGraphicsState(), PDFLib.concatTransformationMatrix(g.matrix[0], g.matrix[1], g.matrix[2], g.matrix[3], g.matrix[4], g.matrix[5]), PDFLib.drawObject(name), PDFLib.popGraphicsState());
         c.width = 0;
       }
+      if (!flatten) list.forEach(function (s) { if (s.type === 'pen' && s.pts.length) addInkAnnot(out, page, g, s); });
     }
     var bytes = await out.save();
     if (w) w.location.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
