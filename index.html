@@ -24,6 +24,8 @@ button,select,.btn{font-size:14px;padding:6px 9px;color:#000;background:#eee;bor
 #info{min-width:58px}
 .lbl{color:#fff;font-size:12px;flex:none}
 #bMode{background:#7cb8ff;font-weight:bold}
+/* せまい画面（iPhoneなど）：拡大ボタンを隠してタブの場所を空ける（拡大はピンチで） */
+@media (max-width:600px){.zb,#zoomLbl{display:none}#info{min-width:44px;padding:6px 4px}}
 /* 編集モード：道具の段と、選んだ道具の設定の段 */
 #tools,#opts{display:none;overflow-x:auto;white-space:nowrap;-webkit-overflow-scrolling:touch}
 #tools{top:44px;height:52px;background:#444}
@@ -102,14 +104,15 @@ body.dark .cell.sel{background:#34507a}
   <button onclick="go(-1)">◀</button>
   <button id="info" onclick="pgGoto()">-</button>
   <button onclick="go(1)">▶</button>
-  <button onclick="setZoom(-1)">−</button>
+  <button class="zb" onclick="setZoom(-1)">−</button>
   <span class="lbl" id="zoomLbl">100%</span>
-  <button onclick="setZoom(1)">＋</button>
+  <button class="zb" onclick="setZoom(1)">＋</button>
   <button id="bMode" onclick="setMode(mode === 'read' ? 'edit' : 'read')">書く</button>
 </div>
 <div id="menu">
   <label class="mi">PDFを追加<input type="file" id="file" accept="application/pdf" multiple style="display:none"></label>
   <button class="mi" onclick="closeMenu();addBlank()">白紙ページを追加</button>
+  <button class="mi" onclick="addNotebook()">新しいノートを作る</button>
   <button class="mi" onclick="closeMenu();togglePanel()">ページ一覧・整理</button>
   <button class="mi" id="bView" onclick="closeMenu();toggleView()">表示：縦スクロール</button>
   <button class="mi" onclick="closeMenu();exportPdf()">PDFに書き出す</button>
@@ -210,7 +213,7 @@ var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
 var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
-var APP_VERSION = '19';
+var APP_VERSION = '20';
 var ZOOM_MAX = 4;
 var SIZES = { 'A4': [595, 842], 'A5': [420, 595], 'B5': [516, 729], 'A3': [842, 1191], 'Letter': [612, 792], '正方形': [595, 595] };
 var PAPERS = ['#ffffff', '#fdf6e3', '#e8f4e8', '#e6f0fb', '#fde8ee', '#d9d9d9', '#1e1e1e'];
@@ -502,8 +505,8 @@ function esc(s) {
 }
 function renderTabs() {
   document.getElementById('tabs').innerHTML = notebooks.map(function (nb, i) {
-    return '<button class="' + (i === active ? 'on' : '') + '" style="border-left:8px solid ' + (nb.cover || COVERS[0]) + '" onclick="setActive(' + i + ')">' + esc(nb.name) + '</button>';
-  }).join('') + '<button onclick="addNotebook()">＋</button>';
+    return '<button class="' + (i === active ? 'on' : '') + '" style="border-left:8px solid ' + (nb.cover || COVERS[0]) + '" onclick="' + (i === active ? 'renameNotebook()' : 'setActive(' + i + ')') + '">' + esc(nb.name) + '</button>';
+  }).join('') + '<button onclick="addNotebook()">＋ノート</button>';
 }
 function setActive(i) {
   active = i; items = notebooks[i].items; cur = 0; selPages = {};
@@ -514,10 +517,13 @@ function setActive(i) {
   scheduleSave();
 }
 function addNotebook() {
-  var name = prompt('新しいノートの名前', 'ノート' + (notebooks.length + 1));
-  if (name === null || name.trim() === '') return;
-  notebooks.push({ id: newId('n'), name: name.trim(), items: [] });
+  // 名前を聞かずにすぐ作る（名前は、開いているタブをもう一度押すと変えられる）
+  var n = notebooks.length + 1, name;
+  do { name = 'ノート' + (n++); } while (notebooks.some(function (nb) { return nb.name === name; }));
+  notebooks.push({ id: newId('n'), name: name, items: [] });
+  closeMenu();
   setActive(notebooks.length - 1);
+  var t = document.getElementById('tabs'); t.scrollLeft = t.scrollWidth; // 新しいタブが見えるようにする
 }
 function renameNotebook() {
   var name = prompt('ノートの名前', notebooks[active].name);
