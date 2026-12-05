@@ -1,4 +1,4 @@
-var CACHE = 'pdfmemo-v22';
+var CACHE = 'pdfmemo-v23';
 var LOCAL = ['./', './index.html', './manifest.json', './icon-180.png'];
 var CDN = [
   'https://cdn.jsdelivr.net/npm/pdfjs-dist@2.16.105/legacy/build/pdf.min.js',
@@ -34,6 +34,14 @@ self.addEventListener('fetch', function (e) {
     }));
     return;
   }
-  // ライブラリ：保存してあるものを優先
-  e.respondWith(caches.match(req).then(function (r) { return r || fetch(req); }));
+  // ライブラリ：保存してあるものを優先。なければ取りに行き、次のために保存する
+  // （PDFの日本語フォント用データは、必要になったときに取るので、ここで保存される）
+  e.respondWith(caches.match(req).then(function (r) {
+    return r || fetch(req).then(function (res) {
+      if (res && res.ok && req.url.indexOf('https://cdn.jsdelivr.net/npm/pdfjs-dist@') === 0) {
+        var copy = res.clone(); caches.open(CACHE).then(function (c) { c.put(req, copy); });
+      }
+      return res;
+    });
+  }));
 });

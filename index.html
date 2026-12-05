@@ -23,9 +23,10 @@ button,select,.btn{font-size:14px;padding:6px 9px;color:#000;background:#eee;bor
 #tabs button.on{background:#fff;color:#000}
 #info{min-width:58px}
 .lbl{color:#fff;font-size:12px;flex:none}
-#bMode{background:#7cb8ff;font-weight:bold}
+#bMode{background:#2f7bf5;color:#fff;font-weight:bold;font-size:17px;padding:7px 16px;border-radius:19px;min-width:96px;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+body.edit #bMode{background:#f08a00}
 /* せまい画面（iPhoneなど）：拡大ボタンを隠してタブの場所を空ける（拡大はピンチで） */
-@media (max-width:600px){.zb,#zoomLbl{display:none}#info{min-width:44px;padding:6px 4px}}
+@media (max-width:600px){.zb,#zoomLbl{display:none}#info{min-width:44px;padding:6px 4px}#bMode{min-width:84px;padding:7px 10px}}
 /* 編集モード：道具の段と、選んだ道具の設定の段 */
 #tools,#opts{display:none;overflow-x:auto;white-space:nowrap;-webkit-overflow-scrolling:touch}
 #tools{top:44px;height:52px;background:#444}
@@ -59,6 +60,16 @@ body:not(.edit) .draw{pointer-events:none}
 #panel,#settings{display:none;position:fixed;top:44px;left:0;right:0;bottom:0;background:#f4f4f4;overflow:auto;-webkit-overflow-scrolling:touch}
 #panel{z-index:20}
 #settings{z-index:25;padding:10px 14px;font-size:14px}
+#contact{display:none;position:fixed;top:44px;left:0;right:0;bottom:0;background:#f4f4f4;overflow:auto;-webkit-overflow-scrolling:touch;z-index:26;padding:10px 14px;font-size:14px;-webkit-user-select:text;user-select:text}
+#contact h3{margin:14px 0 6px;font-size:16px}
+#contact button,#contact select{background:#fff;margin:0 4px 4px 0}
+#contact textarea,#contact select{width:100%;max-width:560px;box-sizing:border-box;font-size:16px;padding:8px;border:1px solid #bbb;border-radius:6px;font-family:inherit;margin-top:4px;-webkit-user-select:text;user-select:text}
+.frow{margin:10px 0}
+.note{color:#666;font-size:12px;max-width:560px}
+body.bottom #contact{top:0;bottom:44px}
+body.dark #contact{background:#2a2a2a;color:#eee}
+body.dark .note{color:#aaa}
+body.dark #contact textarea,body.dark #contact select,body.dark #contact button{background:#555;color:#fff;border-color:#666}
 #ptools{background:#ddd;padding:6px;line-height:40px}
 #ptools button,#settings button,#settings select,.cell button{background:#fff;margin:0 4px 4px 0}
 #grid{padding:8px}
@@ -95,8 +106,8 @@ body.dark #panel,body.dark #settings{background:#2a2a2a;color:#eee}
 body.dark #ptools{background:#3a3a3a}
 body.dark #picker,body.dark #menu,body.dark .mi{background:#333;color:#eee}
 body.dark .mi{border-color:#444}
-body.dark .bar button:not(.tb):not(.sw),body.dark .bar select,body.dark #ptools button,body.dark #settings button:not(.sw),body.dark #settings select,body.dark #picker button,body.dark .cell button{background:#555;color:#fff}
-body.dark #tabs button.on,body.dark #bMode{background:#2f6fd0 !important;color:#fff}
+body.dark .bar button:not(.tb):not(.sw):not(#bMode),body.dark .bar select,body.dark #ptools button,body.dark #settings button:not(.sw),body.dark #settings select,body.dark #picker button,body.dark .cell button{background:#555;color:#fff}
+body.dark #tabs button.on{background:#2f6fd0 !important;color:#fff}
 body.dark .cell.sel{background:#34507a}
 </style>
 </head>
@@ -149,7 +160,7 @@ body.dark .cell.sel{background:#34507a}
     <option value="rect">四角</option>
     <option value="ellipse">丸</option>
     <option value="tri">三角</option>
-    <option value="auto">手書きを自動で整える</option>
+    <option value="auto">手書きを整える（線・丸・四角・三角）</option>
   </select><span class="lbl">指でなぞって描く</span><span class="sep"></span></span>
   <span class="tg og" data-for="lasso">
     <button onclick="selDelete()">削除</button>
@@ -187,6 +198,17 @@ body.dark .cell.sel{background:#34507a}
   <div id="grid"></div>
 </div>
 <div id="settings"></div>
+<div id="contact">
+  <button onclick="toggleContact()">閉じる</button>
+  <h3>お問い合わせ</h3>
+  <p>不具合の報告や、ほしい機能のご要望を送れます。</p>
+  <div class="frow">種類<br><select id="cKind"><option>不具合の報告</option><option>機能の要望</option><option>質問</option><option>その他</option></select></div>
+  <div class="frow">内容<br><textarea id="cBody" rows="8" placeholder="例：〇〇を押したら△△になった。どのページで、どんな操作をしたかも書いてください。"></textarea></div>
+  <p class="note">アプリのバージョンと端末の種類が自動で付きます。ノートの中身は送られません。</p>
+  <button onclick="sendContact()" style="background:#7cb8ff;font-weight:bold">送信画面を開く</button>
+  <button onclick="copyContact()">内容をコピー</button>
+  <p class="note">「送信画面を開く」を押すと、GitHubの投稿ページが開きます（GitHubのアカウントが必要です）。投稿した内容は公開されるので、名前や連絡先などの個人情報は書かないでください。</p>
+</div>
 <div id="picker">
   <div id="pv"></div>
   色あい<input type="range" id="pH" min="0" max="360" value="210" oninput="pickerPreview()">
@@ -219,7 +241,17 @@ var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
 var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
-var APP_VERSION = '22';
+var APP_VERSION = '23';
+var PDFJS_BASE = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@2.16.105/';
+// PDFを開く。フォントが埋め込まれていないPDF（日本語の小さな文字など）も表示できるように、
+// 文字コード表（CMap）と標準フォントの置き場所を渡す
+function openPdf(bytes) {
+  return pdfjsLib.getDocument({
+    data: bytes.slice(0),
+    cMapUrl: PDFJS_BASE + 'cmaps/', cMapPacked: true,
+    standardFontDataUrl: PDFJS_BASE + 'standard_fonts/'
+  }).promise;
+}
 var ZOOM_MAX = 4;
 var SIZES = { 'A4': [595, 842], 'A5': [420, 595], 'B5': [516, 729], 'A3': [842, 1191], 'Letter': [612, 792], '正方形': [595, 595] };
 var PAPERS = ['#ffffff', '#fdf6e3', '#e8f4e8', '#e6f0fb', '#fde8ee', '#d9d9d9', '#1e1e1e'];
@@ -255,7 +287,7 @@ function setMode(m) {
   mode = m;
   applyBodyClass();
   var b = document.getElementById('bMode');
-  b.textContent = (m === 'read') ? '書く' : '完了';
+  b.innerHTML = (m === 'read') ? '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-4px;margin-right:5px"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg>書く' : '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-4px;margin-right:5px"><path d="M4 12l6 6L20 6"/></svg>完了';
   closeMenu();
   current = null; clearSel();
   if (m === 'read') document.getElementById('picker').style.display = 'none';
@@ -305,6 +337,39 @@ function togglePdark() {
   applyBodyClass(); scheduleSave();
   pages.forEach(function (pg, i) { if (pg.rendered) redrawStrokes(i); });
   if (document.getElementById('settings').style.display === 'block') renderSettings();
+}
+// ---------- お問い合わせ ----------
+var CONTACT_URL = 'https://github.com/nicenote-app/nicenote-app.github.io/issues/new';
+function toggleContact() {
+  var p = document.getElementById('contact');
+  p.style.display = (p.style.display === 'block') ? 'none' : 'block';
+}
+function contactText() {
+  var body = document.getElementById('cBody').value.trim();
+  if (!body) { alert('内容を入力してください'); return null; }
+  var kind = document.getElementById('cKind').value;
+  return {
+    title: '【' + kind + '】' + body.replace(/\s+/g, ' ').slice(0, 40),
+    body: body.slice(0, 3000) + '\n\n---\n種類: ' + kind + '\nバージョン: ' + APP_VERSION +
+      '\n端末: ' + navigator.userAgent + '\n画面: ' + window.innerWidth + '×' + window.innerHeight +
+      (window.navigator.standalone ? '（ホーム画面から起動）' : '')
+  };
+}
+function sendContact() {
+  var t = contactText();
+  if (!t) return;
+  window.open(CONTACT_URL + '?title=' + encodeURIComponent(t.title) + '&body=' + encodeURIComponent(t.body), '_blank');
+}
+function copyContact() {
+  var t = contactText();
+  if (!t) return;
+  var ta = document.getElementById('cBody'), old = ta.value;
+  ta.value = t.title + '\n\n' + t.body; // いったん全文を入れて選択し、コピーする
+  ta.focus(); ta.setSelectionRange(0, ta.value.length);
+  var ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) {}
+  ta.value = old; ta.blur();
+  alert(ok ? 'コピーしました。メールやメッセージに貼り付けて送れます。' : 'コピーできませんでした。内容を長押しして、手動でコピーしてください。');
 }
 function toggleMenu() { var m = document.getElementById('menu'); m.style.display = (m.style.display === 'block') ? 'none' : 'block'; }
 function closeMenu() { document.getElementById('menu').style.display = 'none'; }
@@ -500,7 +565,7 @@ async function loadState() {
       try {
         var bytes = await kvGet('doc:' + m.id);
         if (!bytes) continue;
-        var pdf = await pdfjsLib.getDocument({ data: bytes.slice(0) }).promise;
+        var pdf = await openPdf(bytes);
         docs[m.id] = { id: m.id, name: m.name, bytes: bytes, pdf: pdf };
       } catch (e) { console.log(e); }
     }
@@ -535,6 +600,7 @@ function setActive(i) {
   stage.scrollTop = 0; updateVisible();
   document.getElementById('panel').style.display = 'none';
   document.getElementById('settings').style.display = 'none';
+  document.getElementById('contact').style.display = 'none';
   scheduleSave();
 }
 function addNotebook() {
@@ -586,7 +652,7 @@ document.getElementById('file').addEventListener('change', async function (e) {
     try {
       var bytes = new Uint8Array(await readFile(files[i]));
       var id = newId('d');
-      var pdf = await pdfjsLib.getDocument({ data: bytes.slice(0) }).promise;
+      var pdf = await openPdf(bytes);
       await kvPut('doc:' + id, bytes);
       docs[id] = { id: id, name: files[i].name, bytes: bytes, pdf: pdf };
       for (var p = 0; p < pdf.numPages; p++) {
@@ -680,6 +746,7 @@ async function loadImages() {
 function pageWidth() { return Math.min(stage.clientWidth - 20, 1200) * zoom; }
 function itemAr(it) { return it.blank ? (it.ph || BLANK_H) / (it.pw || BLANK_W) : (it.ar || BLANK_H / BLANK_W); }
 function rebuild() { // ページ要素を作り直す（追加・削除・並べ替えのあと）
+  pages.forEach(stopRender);
   col.innerHTML = '';
   pages = [];
   document.getElementById('empty').style.display = items.length ? 'none' : 'block';
@@ -705,7 +772,8 @@ function layout() { // サイズを決めて、見えているページだけ描
     pg.res = Math.min(DPR, Math.sqrt(MAXPX / (pg.w * pg.h)));
     pg.el.style.width = w + 'px'; pg.el.style.height = pg.h + 'px';
     pg.el.style.marginLeft = (w + 20 > stage.clientWidth) ? '10px' : '';
-    pg.rendered = false; pg.token++;
+    stopRender(pg);
+    pg.rendered = false; pg.token++; pg.retried = false;
     pg.base.width = 0; pg.draw.width = 0; // 一度解放して描き直す
   });
   document.getElementById('zoomLbl').textContent = Math.round(zoom * 100) + '%';
@@ -768,6 +836,7 @@ function renderPage(i) {
   var pg = pages[i], it = items[i];
   if (pg.rendered) return;
   pg.rendered = true;
+  stopRender(pg);
   var token = ++pg.token;
   sizeCanvas(pg.base, pg.bctx, pg);
   sizeCanvas(pg.draw, pg.dctx, pg);
@@ -779,13 +848,25 @@ function renderPage(i) {
     var base = page.getViewport({ scale: 1 });
     var vp = page.getViewport({ scale: (pg.w / base.width) * pg.res });
     pg.bctx.setTransform(1, 0, 0, 1, 0, 0);
-    return page.render({ canvasContext: pg.bctx, viewport: vp }).promise;
-  }).catch(function (e) { console.log(e); });
+    pg.task = page.render({ canvasContext: pg.bctx, viewport: vp });
+    var task = pg.task;
+    return task.promise.then(function () { if (pg.task === task) pg.task = null; });
+  }).catch(function (e) {
+    if (e && e.name === 'RenderingCancelledException') return; // 描き直しのために止めただけ
+    console.log(e);
+    // 途中で失敗したら、少し待ってもう一度だけ描き直す
+    if (pg.token === token && !pg.retried) { pg.retried = true; setTimeout(function () { if (pg.token === token) { pg.rendered = false; renderPage(i); } }, 400); }
+  });
+}
+// 描いている途中のPDFページを止める。同じキャンバスに2つ同時に描くと、文字や図が欠けるため
+function stopRender(pg) {
+  if (pg.task) { try { pg.task.cancel(); } catch (e) {} pg.task = null; }
 }
 function releasePage(i) {
   var pg = pages[i];
   if (!pg.rendered) return;
-  pg.rendered = false; pg.token++;
+  stopRender(pg);
+  pg.rendered = false; pg.token++; pg.retried = false;
   pg.base.width = 0; pg.draw.width = 0;
 }
 var visTimer = null;
@@ -1217,6 +1298,24 @@ function shapePts(kind, a, b) {
   }
   return out;
 }
+// 点 p と線分 a-b の距離
+function segDist(p, a, b) {
+  var dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+  var t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)) : 0;
+  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+}
+// 閉じた線から、いちばん大きい三角形になる3点を探す（三角の角の候補）
+function bestTriangle(P) {
+  var n = P.length, step = Math.max(1, Math.floor(n / 40)), Q = [], i, j, k;
+  for (i = 0; i < n; i += step) Q.push(P[i]);
+  var best = null, bestA = 0;
+  for (i = 0; i < Q.length; i++) for (j = i + 1; j < Q.length; j++) for (k = j + 1; k < Q.length; k++) {
+    var A = Math.abs((Q[j][0] - Q[i][0]) * (Q[k][1] - Q[i][1]) - (Q[k][0] - Q[i][0]) * (Q[j][1] - Q[i][1]));
+    if (A > bestA) { bestA = A; best = [Q[i], Q[j], Q[k]]; }
+  }
+  return best;
+}
+// 手書きの線を、直線・丸・四角・三角のうち一番近い形に整える。どれにも似ていなければそのまま
 function recognise(st) {
   var P = st.pts.map(function (q) { return [q[0] * displayW, q[1] * displayH]; });
   var len = 0, i;
@@ -1226,19 +1325,32 @@ function recognise(st) {
   var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
   P.forEach(function (q) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); });
   var out = [];
-  if (d < 0.25 * len && len > 40) { // 閉じた形：丸か四角
+  if (d < 0.35 * len && len > 40) { // 書き始めと書き終わりが近い：閉じた形
     var cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, rx = Math.max(1, (x1 - x0) / 2), ry = Math.max(1, (y1 - y0) / 2);
-    var dev = 0;
-    P.forEach(function (q) { dev += Math.abs(Math.sqrt(Math.pow((q[0] - cx) / rx, 2) + Math.pow((q[1] - cy) / ry, 2)) - 1); });
-    dev /= P.length;
-    if (dev < 0.1) { // 丸・だ円（ほぼ同じ半径なら正円にする）
+    // それぞれの形に重ねたときのずれ（小さいほど似ている）。大きさで割って比べられるようにする
+    var eEll = 0, eRect = 0, eTri = 0, tri = bestTriangle(P), rr = (rx + ry) / 2;
+    P.forEach(function (q) {
+      var nx = (q[0] - cx) / rx, ny = (q[1] - cy) / ry;
+      eEll += Math.abs(Math.sqrt(nx * nx + ny * ny) - 1);
+      eRect += 1 - Math.max(Math.abs(nx), Math.abs(ny));
+      if (tri) eTri += Math.min(segDist(q, tri[0], tri[1]), segDist(q, tri[1], tri[2]), segDist(q, tri[2], tri[0])) / rr;
+    });
+    eEll /= P.length; eRect /= P.length; eTri = tri ? eTri / P.length : 9;
+    var m = Math.min(eEll, eRect, eTri);
+    // 形のまわりを1周だけなぞっているか（落書きや文字を図形にしてしまわないため）
+    var peri = (m === eTri) ? Math.hypot(tri[1][0] - tri[0][0], tri[1][1] - tri[0][1]) + Math.hypot(tri[2][0] - tri[1][0], tri[2][1] - tri[1][1]) + Math.hypot(tri[0][0] - tri[2][0], tri[0][1] - tri[2][1])
+      : (m === eEll) ? 2 * Math.PI * Math.sqrt((rx * rx + ry * ry) / 2) : 4 * (rx + ry);
+    if (m > 0.13 || len < 0.7 * peri || len > 1.35 * peri) return st; // どれにも似ていない
+    if (m === eTri) {
+      for (i = 0; i < 3; i++) densify(out, tri[i], tri[(i + 1) % 3]);
+    } else if (m === eEll) { // 丸・だ円（ほぼ同じ半径なら正円にする）
       if (Math.abs(rx - ry) / Math.max(rx, ry) < 0.15) rx = ry = (rx + ry) / 2;
       for (i = 0; i <= 72; i++) out.push([cx + rx * Math.cos(i * Math.PI / 36), cy + ry * Math.sin(i * Math.PI / 36)]);
-    } else { // 四角
+    } else {
       var c = [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]];
       for (i = 0; i < 4; i++) densify(out, c[i], c[i + 1]);
     }
-  } else if (d > 0.85 * len) { // まっすぐな線（ほぼ水平・垂直なら揃える）
+  } else if (d > 20 && P.every(function (q) { return segDist(q, a, b) < Math.max(6, 0.07 * d); })) { // まっすぐな線（ほぼ水平・垂直なら揃える）
     var dx = b[0] - a[0], dy = b[1] - a[1];
     if (Math.abs(dy) < Math.abs(dx) * 0.08) { a = [a[0], (a[1] + b[1]) / 2]; b = [b[0], a[1]]; }
     else if (Math.abs(dx) < Math.abs(dy) * 0.08) { a = [(a[0] + b[0]) / 2, a[1]]; b = [a[0], b[1]]; }
@@ -1682,7 +1794,7 @@ document.getElementById('bkFile').addEventListener('change', async function (e) 
     var docMap = {}, imgMap = {}, i;
     for (i = 0; i < (data.docs || []).length; i++) {
       var d = data.docs[i], bytes = bytesFromB64(d.data), id = newId('d');
-      var pdf = await pdfjsLib.getDocument({ data: bytes.slice(0) }).promise;
+      var pdf = await openPdf(bytes);
       await kvPut('doc:' + id, bytes);
       docs[id] = { id: id, name: d.name, bytes: bytes, pdf: pdf };
       docMap[d.id] = id;
@@ -1732,6 +1844,7 @@ document.getElementById('bkFile').addEventListener('change', async function (e) 
     }
   }
   normalizeTools(); applyTools(); applyBodyClass(); setTool('pen');
+  document.getElementById('bMode').innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-4px;margin-right:5px"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg>書く';
   renderSwatches(); renderTabs(); applyView();
   rebuild();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
