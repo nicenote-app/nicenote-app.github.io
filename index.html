@@ -250,25 +250,26 @@ window.onerror = function (msg, src, line) {
   d.textContent = 'エラー: ' + msg + ' (' + (src || '').split('/').pop() + ':' + line + ')';
 };
 </script>
-<!-- 古いSafari（iOS 12など）でも動く legacy ビルドを使う -->
-<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@2.16.105/legacy/build/pdf.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+<!-- PDFの部品は、このサイト自身に置いたものを読む（外部のサーバーに頼らないため）。古いSafari（iOS 12など）でも動く legacy ビルド -->
+<script src="lib/pdfjs/pdf.min.js"></script>
+<script src="lib/pdf-lib/pdf-lib.min.js"></script>
 <script>
 if (typeof pdfjsLib === 'undefined') throw new Error('PDF.jsを読み込めませんでした。通信を確認してください');
-pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@2.16.105/legacy/build/pdf.worker.min.js';
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdfjs/pdf.worker.min.js';
 
 var COLORS = ['#000000', '#e02020', '#2060e0', '#1a9e3a', '#f08a00', '#8a2be2', '#ff69b4', '#ffffff'];
 var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
 var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
-var APP_VERSION = '28';
-var PDFJS_BASE = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@2.16.105/';
+var APP_VERSION = '29';
+var PDFJS_BASE = window.location.href.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + 'lib/pdfjs/'; // 完全なアドレスにする（PDFの部品は別の場所で動くため）
 // PDFを開く。フォントが埋め込まれていないPDF（日本語の小さな文字など）も表示できるように、
 // 文字コード表（CMap）と標準フォントの置き場所を渡す
 function openPdf(bytes) {
   return pdfjsLib.getDocument({
     data: bytes.slice(0),
+    isEvalSupported: false, // 細工されたPDFがプログラムを実行できてしまう弱点（CVE-2024-4367）をふさぐ
     cMapUrl: PDFJS_BASE + 'cmaps/', cMapPacked: true,
     standardFontDataUrl: PDFJS_BASE + 'standard_fonts/'
   }).promise;
@@ -665,7 +666,7 @@ function esc(s) {
 }
 function renderTabs() {
   document.getElementById('tabs').innerHTML = notebooks.map(function (nb, i) {
-    return '<button class="' + (i === active ? 'on' : '') + '" style="border-left:8px solid ' + (nb.cover || COVERS[0]) + '" onclick="' + (i === active ? 'renameNotebook()' : 'setActive(' + i + ')') + '">' + esc(nb.name) + '</button>';
+    return '<button class="' + (i === active ? 'on' : '') + '" style="border-left:8px solid ' + safeColor(nb.cover, COVERS[0]) + '" onclick="' + (i === active ? 'renameNotebook()' : 'setActive(' + i + ')') + '">' + esc(nb.name) + '</button>';
   }).join('') + '<button onclick="addNotebook()">＋ノート</button>';
 }
 function setActive(i) {
@@ -1979,6 +1980,8 @@ async function exportPdf() {
   }
 }
 
+// 色コード（#rrggbb）だけを通す。画面の部品に入れる前に必ず通す
+function safeColor(c, fallback) { return (typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c)) ? c : fallback; }
 // ---------- バックアップ（.nicenote ファイル） ----------
 // 開いているノートを、PDF・書き込み・画像ごと1つのファイルにまとめる。中身はJSON。
 function b64Parts(u8, parts) { // 大きなデータを少しずつ文字に変える（メモリ節約）
@@ -2056,19 +2059,29 @@ document.getElementById('bkFile').addEventListener('change', async function (e) 
       await kvPut('doc:' + id, bytes);
       docs[id] = { id: id, name: d.name, bytes: bytes, pdf: pdf };
       docMap[d.id] = id;
-      if (data.hide && data.hide[d.id]) { hide[id] = data.hide[d.id]; applyHide(id); }
+      if (data.hide && data.hide[d.id] && typeof data.hide[d.id] === 'object') {
+        hide[id] = {};
+        Object.keys(data.hide[d.id]).forEach(function (k) { if (/^\d+R\d*$/.test(k)) hide[id][k] = true; });
+        applyHide(id);
+      }
     }
     var ik = Object.keys(data.images || {});
     for (i = 0; i < ik.length; i++) {
-      if (data.images[ik[i]]) imgMap[ik[i]] = await storeImage(data.images[ik[i]]);
+      // 画像は、ファイルの中に入っている画像データだけを受け付ける（外部のアドレスは読みに行かない）
+      if (typeof data.images[ik[i]] === 'string' && /^data:image\/(png|jpeg|gif|webp);base64,/.test(data.images[ik[i]])) imgMap[ik[i]] = await storeImage(data.images[ik[i]]);
     }
     var newItems = [];
     data.notebook.items.forEach(function (it) {
-      var n = clone(it), old = it.id;
-      if (!n.blank) { if (!docMap[n.docId]) return; n.docId = docMap[n.docId]; }
+      var old = it.id, n;
+      // 必要な項目だけを、型を確かめて取り出す
+      if (it.blank) n = { blank: true, pw: Number(it.pw) || BLANK_W, ph: Number(it.ph) || BLANK_H, bg: safeColor(it.bg, '#ffffff') };
+      else { if (!docMap[it.docId]) return; n = { docId: docMap[it.docId], pageIndex: Number(it.pageIndex) || 0, ar: Number(it.ar) || BLANK_H / BLANK_W }; }
       n.id = newId('r');
       strokes[n.id] = clone((data.strokes || {})[old] || []).filter(function (x) {
-        if (x.type !== 'image') return true;
+        if (!x || typeof x !== 'object') return false;
+        if (x.type === 'pen') { x.color = safeColor(x.color, '#000000'); return Array.isArray(x.pts) && x.pts.length > 0; }
+        if (x.type === 'text') { x.color = safeColor(x.color, '#000000'); x.text = String(x.text); return true; }
+        if (x.type !== 'image') return false;
         if (!imgMap[x.imgId]) return false;
         x.imgId = imgMap[x.imgId]; return true;
       });
@@ -2076,7 +2089,9 @@ document.getElementById('bkFile').addEventListener('change', async function (e) 
     });
     var name = String(data.notebook.name || 'ノート'), base = name, k = 2;
     while (notebooks.some(function (nb) { return nb.name === name; })) name = base + ' (' + (k++) + ')';
-    notebooks.push({ id: newId('n'), name: name, cover: data.notebook.cover, paper: data.notebook.paper, items: newItems });
+    var pp = data.notebook.paper || {};
+    notebooks.push({ id: newId('n'), name: name, cover: safeColor(data.notebook.cover, COVERS[0]),
+      paper: { size: SIZES[pp.size] ? pp.size : 'A4', land: !!pp.land, bg: safeColor(pp.bg, '#ffffff') }, items: newItems });
     setActive(notebooks.length - 1);
     await saveState();
     alert('「' + name + '」として読み込みました（' + newItems.length + 'ページ）');
