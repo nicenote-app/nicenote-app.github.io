@@ -209,7 +209,7 @@ var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
 var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
-var APP_VERSION = '16';
+var APP_VERSION = '17';
 var ZOOMS = [1, 1.5, 2, 3, 4];
 var SIZES = { 'A4': [595, 842], 'A5': [420, 595], 'B5': [516, 729], 'A3': [842, 1191], 'Letter': [612, 792], '正方形': [595, 595] };
 var PAPERS = ['#ffffff', '#fdf6e3', '#e8f4e8', '#e6f0fb', '#fde8ee', '#d9d9d9', '#1e1e1e'];
@@ -326,7 +326,8 @@ function renderSettings() {
     '<h3>表示</h3>' +
     '<button onclick="setPref(\'dark\')">ダークモード：' + (prefs.dark ? 'オン' : 'オフ') + '</button>' +
     '<button onclick="setPref(\'bottom\')">ツールバーの位置：' + (prefs.bottom ? '下' : '上') + '</button>' +
-    '<button onclick="prefs.fpos=null;placeFloat();scheduleSave()">戻る・進むボタンの位置を元に戻す</button>' +
+    '<button onclick="prefs.fshow=(prefs.fshow===false);placeFloat();renderSettings();scheduleSave()">戻る・進むの丸ボタン：' + (prefs.fshow === false ? '非表示' : '表示') + '</button>' +
+    '<button onclick="prefs.fpos=null;placeFloat();scheduleSave()">丸ボタンの位置を元に戻す</button>' +
     '<h3>手のひら防止</h3>' +
     '<select onchange="prefs.palm=this.value;scheduleSave()">' + [['off', 'オフ'], ['palm', 'オン（書いている間、手や大きなタッチを無視）'], ['pencil', 'Apple Pencilでだけ書く（指はスクロール）']].map(function (o) {
       return '<option value="' + o[0] + '"' + (prefs.palm === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
@@ -766,7 +767,7 @@ function scrollToPage(i) {
 // 表示の切り替え：縦スクロール ⇔ 1ページずつ
 // 動かせる「戻る・進む」ボタン：タップでページ移動、長めに押してからドラッグで好きな場所へ
 function placeFloat() {
-  var show = (prefs.view === 'single');
+  var show = (prefs.fshow !== false); // 縦スクロールでも1ページずつでも、いつも同じ場所に出す
   [['fPrev', 0.02, 0.5], ['fNext', 0.98, 0.5]].forEach(function (d) {
     var el = document.getElementById(d[0]);
     el.style.display = show ? 'block' : 'none';
