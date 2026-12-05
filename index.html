@@ -63,13 +63,13 @@ body:not(.edit) .draw{pointer-events:none}
 #contact{display:none;position:fixed;top:44px;left:0;right:0;bottom:0;background:#f4f4f4;overflow:auto;-webkit-overflow-scrolling:touch;z-index:26;padding:10px 14px;font-size:14px;-webkit-user-select:text;user-select:text}
 #contact h3{margin:14px 0 6px;font-size:16px}
 #contact button,#contact select{background:#fff;margin:0 4px 4px 0}
-#contact textarea,#contact select{width:100%;max-width:560px;box-sizing:border-box;font-size:16px;padding:8px;border:1px solid #bbb;border-radius:6px;font-family:inherit;margin-top:4px;-webkit-user-select:text;user-select:text}
+#contact textarea,#contact select,#contact input[type=email]{width:100%;max-width:560px;box-sizing:border-box;font-size:16px;padding:8px;border:1px solid #bbb;border-radius:6px;font-family:inherit;margin-top:4px;-webkit-user-select:text;user-select:text}
 .frow{margin:10px 0}
 .note{color:#666;font-size:12px;max-width:560px}
 body.bottom #contact{top:0;bottom:44px}
 body.dark #contact{background:#2a2a2a;color:#eee}
 body.dark .note{color:#aaa}
-body.dark #contact textarea,body.dark #contact select,body.dark #contact button{background:#555;color:#fff;border-color:#666}
+body.dark #contact textarea,body.dark #contact select,body.dark #contact input,body.dark #contact button:not(#cSend){background:#555;color:#fff;border-color:#666}
 #ptools{background:#ddd;padding:6px;line-height:40px}
 #ptools button,#settings button,#settings select,.cell button{background:#fff;margin:0 4px 4px 0}
 #grid{padding:8px}
@@ -85,6 +85,9 @@ body.dark #contact textarea,body.dark #contact select,body.dark #contact button{
 #picker input[type=range]{width:100%}
 #pv{height:34px;border-radius:6px;border:1px solid #999;margin-bottom:6px}
 #picker button{margin:4px 4px 0 0}
+#picker button.on{background:#7cb8ff}
+.prow{margin-bottom:6px}
+#pHex{display:inline-block;width:70px;font-family:monospace;font-size:14px;-webkit-user-select:text;user-select:text}
 /* ツールバーを下に置く設定 */
 body.bottom #bar1{top:auto;bottom:0}
 body.bottom #tools{top:auto;bottom:44px}
@@ -135,6 +138,7 @@ body.dark .cell.sel{background:#34507a}
   <label class="mi">バックアップを読み込む<input type="file" id="bkFile" style="display:none"></label>
   <button class="mi" onclick="closeMenu();toggleSettings()">設定</button>
   <button class="mi" onclick="closeMenu();toggleFull()">全画面</button>
+  <button class="mi" onclick="closeMenu();toggleContact()">お問い合わせ</button>
 </div>
 <div class="bar" id="tools">
   <button class="tb on" id="t_pen" data-k="pen" onclick="setTool('pen')"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg>ペン</button>
@@ -204,16 +208,25 @@ body.dark .cell.sel{background:#34507a}
   <p>不具合の報告や、ほしい機能のご要望を送れます。</p>
   <div class="frow">種類<br><select id="cKind"><option>不具合の報告</option><option>機能の要望</option><option>質問</option><option>その他</option></select></div>
   <div class="frow">内容<br><textarea id="cBody" rows="8" placeholder="例：〇〇を押したら△△になった。どのページで、どんな操作をしたかも書いてください。"></textarea></div>
-  <p class="note">アプリのバージョンと端末の種類が自動で付きます。ノートの中身は送られません。</p>
-  <button onclick="sendContact()" style="background:#7cb8ff;font-weight:bold">送信画面を開く</button>
-  <button onclick="copyContact()">内容をコピー</button>
-  <p class="note">「送信画面を開く」を押すと、GitHubの投稿ページが開きます（GitHubのアカウントが必要です）。投稿した内容は公開されるので、名前や連絡先などの個人情報は書かないでください。</p>
+  <div class="frow">返信先のメールアドレス（返信がほしい場合）<br><input type="email" id="cMail" placeholder="you@example.com" autocapitalize="off" autocorrect="off"></div>
+  <input type="text" id="cHoney" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true">
+  <button id="cSend" onclick="sendContact()" style="background:#2f7bf5;color:#fff;font-weight:bold;font-size:16px;padding:9px 18px">送信する</button>
+  <button onclick="mailContact()">メールアプリで送る</button>
+  <p class="note">内容は nicenoteapp@gmail.com に届きます。送信には外部のフォーム送信サービス（FormSubmit）を使います。アプリのバージョンと端末の種類が自動で付きます。ノートの中身は送られません。送信にはインターネット接続が必要です。</p>
 </div>
 <div id="picker">
   <div id="pv"></div>
-  色あい<input type="range" id="pH" min="0" max="360" value="210" oninput="pickerPreview()">
-  あざやかさ<input type="range" id="pS" min="0" max="100" value="80" oninput="pickerPreview()">
-  明るさ<input type="range" id="pL" min="0" max="100" value="50" oninput="pickerPreview()">
+  <div class="prow"><span id="pHex">#000000</span><button id="pTabH" class="on" onclick="pickerTab('hsl')">色あいで選ぶ</button><button id="pTabR" onclick="pickerTab('rgb')">RGBで選ぶ</button></div>
+  <div id="pHsl">
+    色あい<input type="range" id="pH" min="0" max="360" value="210" oninput="pickerPreview('hsl')">
+    あざやかさ<input type="range" id="pS" min="0" max="100" value="80" oninput="pickerPreview('hsl')">
+    明るさ<input type="range" id="pL" min="0" max="100" value="50" oninput="pickerPreview('hsl')">
+  </div>
+  <div id="pRgb" style="display:none">
+    <span style="color:#d00">R（赤）</span> <span id="vR"></span><input type="range" id="pR" min="0" max="255" value="0" oninput="pickerPreview('rgb')">
+    <span style="color:#080">G（緑）</span> <span id="vG"></span><input type="range" id="pG" min="0" max="255" value="0" oninput="pickerPreview('rgb')">
+    <span style="color:#06c">B（青）</span> <span id="vB"></span><input type="range" id="pB" min="0" max="255" value="0" oninput="pickerPreview('rgb')">
+  </div>
   <button onclick="pickerUse(false)">この色を使う</button>
   <button onclick="pickerUse(true)">プリセットに追加</button>
   <button onclick="togglePicker()">閉じる</button>
@@ -241,7 +254,7 @@ var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
 var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
-var APP_VERSION = '23';
+var APP_VERSION = '24';
 var PDFJS_BASE = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@2.16.105/';
 // PDFを開く。フォントが埋め込まれていないPDF（日本語の小さな文字など）も表示できるように、
 // 文字コード表（CMap）と標準フォントの置き場所を渡す
@@ -339,37 +352,51 @@ function togglePdark() {
   if (document.getElementById('settings').style.display === 'block') renderSettings();
 }
 // ---------- お問い合わせ ----------
-var CONTACT_URL = 'https://github.com/nicenote-app/nicenote-app.github.io/issues/new';
+var CONTACT_MAIL = 'nicenoteapp@gmail.com';
 function toggleContact() {
   var p = document.getElementById('contact');
   p.style.display = (p.style.display === 'block') ? 'none' : 'block';
 }
-function contactText() {
+function contactData() {
   var body = document.getElementById('cBody').value.trim();
   if (!body) { alert('内容を入力してください'); return null; }
+  var mail = document.getElementById('cMail').value.trim();
+  if (mail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) { alert('メールアドレスの形が正しくありません'); return null; }
   var kind = document.getElementById('cKind').value;
   return {
-    title: '【' + kind + '】' + body.replace(/\s+/g, ' ').slice(0, 40),
-    body: body.slice(0, 3000) + '\n\n---\n種類: ' + kind + '\nバージョン: ' + APP_VERSION +
-      '\n端末: ' + navigator.userAgent + '\n画面: ' + window.innerWidth + '×' + window.innerHeight +
-      (window.navigator.standalone ? '（ホーム画面から起動）' : '')
+    kind: kind, body: body.slice(0, 5000), mail: mail,
+    subject: '【ナイスノート】' + kind,
+    info: 'バージョン ' + APP_VERSION + ' / ' + navigator.userAgent + ' / 画面 ' + window.innerWidth + '×' + window.innerHeight + (window.navigator.standalone ? '（ホーム画面から起動）' : '')
   };
 }
+// フォームから直接送る。届いたメールにそのまま返信すると、書いてもらったアドレスへ返信できる
 function sendContact() {
-  var t = contactText();
-  if (!t) return;
-  window.open(CONTACT_URL + '?title=' + encodeURIComponent(t.title) + '&body=' + encodeURIComponent(t.body), '_blank');
+  var d = contactData();
+  if (!d) return;
+  if (document.getElementById('cHoney').value) return; // 自動送信（スパム）よけ
+  var btn = document.getElementById('cSend');
+  btn.disabled = true; btn.textContent = '送信中…';
+  var payload = { _subject: d.subject, _template: 'table', _captcha: 'false', '種類': d.kind, '内容': d.body, '返信先': d.mail || '（なし）', '端末情報': d.info };
+  if (d.mail) { payload.email = d.mail; payload._replyto = d.mail; }
+  fetch('https://formsubmit.co/ajax/' + CONTACT_MAIL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+    body: JSON.stringify(payload)
+  }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); }).then(function (x) {
+    if (!x.ok || String(x.j.success) !== 'true') throw new Error((x.j && x.j.message) || '送信できませんでした');
+    document.getElementById('cBody').value = '';
+    alert('送信しました。ありがとうございます。');
+    toggleContact();
+  }).catch(function (e) {
+    if (confirm('送信できませんでした（' + e.message + '）。\nメールアプリを開いて送りますか？')) mailContact();
+  }).then(function () { btn.disabled = false; btn.textContent = '送信する'; });
 }
-function copyContact() {
-  var t = contactText();
-  if (!t) return;
-  var ta = document.getElementById('cBody'), old = ta.value;
-  ta.value = t.title + '\n\n' + t.body; // いったん全文を入れて選択し、コピーする
-  ta.focus(); ta.setSelectionRange(0, ta.value.length);
-  var ok = false;
-  try { ok = document.execCommand('copy'); } catch (e) {}
-  ta.value = old; ta.blur();
-  alert(ok ? 'コピーしました。メールやメッセージに貼り付けて送れます。' : 'コピーできませんでした。内容を長押しして、手動でコピーしてください。');
+// メールアプリで送る（フォームから送れないときの予備）
+function mailContact() {
+  var d = contactData();
+  if (!d) return;
+  window.location.href = 'mailto:' + CONTACT_MAIL + '?subject=' + encodeURIComponent(d.subject) +
+    '&body=' + encodeURIComponent(d.body + '\n\n---\n' + d.info);
 }
 function toggleMenu() { var m = document.getElementById('menu'); m.style.display = (m.style.display === 'block') ? 'none' : 'block'; }
 function closeMenu() { document.getElementById('menu').style.display = 'none'; }
@@ -418,6 +445,9 @@ function renderSettings() {
     '<button onclick="setPref(\'bottom\')">ツールバーの位置：' + (prefs.bottom ? '下' : '上') + '</button>' +
     '<button onclick="prefs.fshow=(prefs.fshow===false);placeFloat();renderSettings();scheduleSave()">戻る・進むの丸ボタン：' + (prefs.fshow === false ? '非表示' : '表示') + '</button>' +
     '<button onclick="prefs.fpos=null;placeFloat();scheduleSave()">丸ボタンの位置を元に戻す</button>' +
+    '<h3>手書きの図形</h3>' +
+    '<button onclick="prefs.holdSnap=(prefs.holdSnap===false);renderSettings();scheduleSave()">書いて止めると図形に整える：' + (prefs.holdSnap === false ? 'オフ' : 'オン') + '</button>' +
+    '<div class="note">ペンや蛍光ペンで線・丸・四角・三角を書き、指を離さずに少し止めると、きれいな形に整います。</div>' +
     '<h3>手のひら防止</h3>' +
     '<select onchange="prefs.palm=this.value;scheduleSave()">' + [['off', 'オフ'], ['palm', 'オン（書いている間、手や大きなタッチを無視）'], ['pencil', 'Apple Pencilでだけ書く（指はスクロール）']].map(function (o) {
       return '<option value="' + o[0] + '"' + (prefs.palm === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
@@ -486,10 +516,40 @@ function hslToHex(h, s, l) {
   }
   return '#' + f(0) + f(8) + f(4);
 }
-function pickerColor() {
-  return hslToHex(Number(document.getElementById('pH').value), Number(document.getElementById('pS').value), Number(document.getElementById('pL').value));
+var pickHex = '#000000'; // カラーピッカーで今選んでいる色
+function hex2(n) { var x = Math.round(n).toString(16); return x.length < 2 ? '0' + x : x; }
+function rgbToHsl(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  var mx = Math.max(r, g, b), mn = Math.min(r, g, b), h = 0, s = 0, l = (mx + mn) / 2, d = mx - mn;
+  if (d) {
+    s = d / (1 - Math.abs(2 * l - 1));
+    h = (mx === r) ? ((g - b) / d + 6) % 6 : (mx === g) ? (b - r) / d + 2 : (r - g) / d + 4;
+    h *= 60;
+  }
+  return [Math.round(h), Math.round(s * 100), Math.round(l * 100)];
 }
-function pickerPreview() { document.getElementById('pv').style.background = pickerColor(); }
+function pickerColor() { return pickHex; }
+// from: 'hsl'（色あいのスライダーを動かした）/ 'rgb'（RGBのスライダーを動かした）/ 色コード（その色を表示する）
+function pickerPreview(from) {
+  function v(id) { return Number(document.getElementById(id).value); }
+  function set(id, x) { document.getElementById(id).value = x; }
+  if (from === 'hsl') pickHex = hslToHex(v('pH'), v('pS'), v('pL'));
+  else if (from === 'rgb') pickHex = '#' + hex2(v('pR')) + hex2(v('pG')) + hex2(v('pB'));
+  else if (/^#[0-9a-f]{6}$/i.test(from || '')) pickHex = from.toLowerCase();
+  var n = parseInt(pickHex.slice(1), 16), r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  if (from !== 'rgb') { set('pR', r); set('pG', g); set('pB', b); } // 動かしていない側のスライダーを合わせる
+  if (from !== 'hsl') { var h = rgbToHsl(r, g, b); set('pH', h[0]); set('pS', h[1]); set('pL', h[2]); }
+  document.getElementById('vR').textContent = r; document.getElementById('vG').textContent = g; document.getElementById('vB').textContent = b;
+  document.getElementById('pHex').textContent = pickHex;
+  document.getElementById('pv').style.background = pickHex;
+}
+function pickerTab(t) {
+  document.getElementById('pHsl').style.display = (t === 'hsl') ? '' : 'none';
+  document.getElementById('pRgb').style.display = (t === 'rgb') ? '' : 'none';
+  document.getElementById('pTabH').className = (t === 'hsl') ? 'on' : '';
+  document.getElementById('pTabR').className = (t === 'rgb') ? 'on' : '';
+  prefs.pickTab = t; scheduleSave();
+}
 function renderPickerCustom() {
   document.getElementById('pcustom').innerHTML = prefs.custom.length ? '<div style="margin-top:8px">プリセット（✕で削除）</div>' + prefs.custom.map(function (c, i) {
     return '<button style="background:' + c + ';color:#fff;text-shadow:0 0 2px #000" onclick="removeCustom(' + i + ')">✕</button>';
@@ -498,7 +558,9 @@ function renderPickerCustom() {
 function togglePicker() {
   var p = document.getElementById('picker');
   if (p.style.display === 'block') { p.style.display = 'none'; return; }
-  pickerPreview(); renderPickerCustom(); p.style.display = 'block';
+  pickerPreview((tool === 'hl') ? hlColor : color); // 今の色から始める
+  pickerTab(prefs.pickTab === 'rgb' ? 'rgb' : 'hsl');
+  renderPickerCustom(); p.style.display = 'block';
 }
 function pickerUse(save) {
   var c = pickerColor();
@@ -1525,7 +1587,18 @@ function selPaste() {
 }
 
 // ---------- タッチ操作（編集モード） ----------
-var eraseSnap = false, activeId = null;
+var eraseSnap = false, activeId = null, holdTimer = null;
+// ペン・蛍光ペンで書いたあと、指を離さずに少し止めると、線・丸・四角・三角に整える
+function armHold() {
+  clearTimeout(holdTimer);
+  if (prefs.holdSnap === false || (tool !== 'pen' && tool !== 'hl')) return;
+  holdTimer = setTimeout(function () {
+    if (!current || current.start || current.snapped || activeId === null) return;
+    var before = current.pts;
+    recognise(current);
+    if (current.pts !== before) { current.snapped = true; redrawStrokes(); } // 整ったら、離すまでそのまま
+  }, 600);
+}
 function pageIndexOf(target) {
   var el = target && target.closest ? target.closest('.page') : null;
   return el ? Number(el.getAttribute('data-i')) : -1;
@@ -1549,6 +1622,7 @@ function allowed(t) {
 }
 function gestureLen() { return current ? current.pts.length : (lassoPts ? lassoPts.length : 99); }
 function cancelGesture() {
+  clearTimeout(holdTimer);
   activeId = null; current = null; lassoPts = null;
   if (moving || scaling) { moving = null; scaling = null; scheduleSave(); }
   if (eraseSnap) { eraseSnap = false; scheduleSave(); }
@@ -1614,7 +1688,11 @@ stage.addEventListener('touchmove', function (e) {
     return;
   }
   if (tool === 'eraser') { eraseAt(p); return; }
-  if (!current) return;
+  if (!current || current.snapped) return;
+  if (!current.start) { // 指が止まっているか見る（6px以上動いたら、止まった時間を数え直す）
+    var hx = p[0] * displayW, hy = p[1] * displayH;
+    if (!current.anchor || Math.hypot(hx - current.anchor[0], hy - current.anchor[1]) > 6) { current.anchor = [hx, hy]; armHold(); }
+  }
   if (current.start) { // 図形：始点から今の位置までの形を描き直す
     current.pts = shapePts(shapeKind, current.start, [p[0] * displayW, p[1] * displayH]).map(function (q) { return [q[0] / displayW, q[1] / displayH]; });
     redrawStrokes(); return;
@@ -1639,8 +1717,9 @@ function endTouch(e) {
   }
   if (eraseSnap) { eraseSnap = false; scheduleSave(); }
   if (current) {
+    clearTimeout(holdTimer);
     var isShape = !!current.start;
-    delete current.start;
+    delete current.start; delete current.snapped; delete current.anchor;
     if (isShape && current.pts.length < 3) { current = null; redrawStrokes(); return; } // タップだけなら何も描かない
     snapshot();
     curStrokes().push((tool === 'shape' && !isShape) ? recognise(current) : current);
