@@ -159,6 +159,7 @@ body.dark .cell.sel{background:#34507a}
     <option value="stroke">線ごと消す</option>
     <option value="area">触れた所だけ消す</option>
     <option value="hl">蛍光ペンだけ消す</option>
+    <option value="tape">修正テープ（白でかくす）</option>
   </select></span>
   <span class="tg og" data-for="shape"><select id="shapeKind" onchange="shapeKind=this.value">
     <option value="line">直線</option>
@@ -256,7 +257,7 @@ var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
 var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
-var APP_VERSION = '25';
+var APP_VERSION = '26';
 var PDFJS_BASE = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@2.16.105/';
 // PDFを開く。フォントが埋め込まれていないPDF（日本語の小さな文字など）も表示できるように、
 // 文字コード表（CMap）と標準フォントの置き場所を渡す
@@ -280,6 +281,8 @@ var items = [];       // 開いているノートのページ: {id, docId, pageI
 var strokes = {};     // itemId -> [線・文字・画像]
 var hists = {};       // itemId -> {undo:[], redo:[]}
 var images = {};      // imgId -> {img}
+var hide = {};        // docId -> {注釈ID: true}：PDFに元から入っている書き込み（Goodnotesなど）のうち、消したもの
+var annData = {};     // 'docId_ページ番号' -> そのページの書き込みの一覧（位置つき）
 var pages = [];       // 画面上のページ要素
 var prefs = { custom: [], palm: 'off', view: 'scroll', dark: false, bottom: false, tools: [] }; // view: 'scroll'（縦一列）か 'single'（1ページずつ）
 var cur = 0, zoom = 1; // zoom: 1〜4 の無段階
@@ -613,13 +616,14 @@ function kvDel(k) { return withStore('readwrite', function (s) { return s.delete
 function kvGet(k) { return withStore('readonly', function (s) { return s.get(k); }); }
 function saveState() {
   var meta = Object.keys(docs).map(function (k) { return { id: docs[k].id, name: docs[k].name }; });
-  return kvPut('state', { docs: meta, notebooks: notebooks, active: active, strokes: strokes, prefs: prefs }).catch(function (e) { console.log(e); });
+  return kvPut('state', { docs: meta, notebooks: notebooks, active: active, strokes: strokes, prefs: prefs, hide: hide }).catch(function (e) { console.log(e); });
 }
 function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(saveState, 500); }
 async function loadState() {
   var st = await kvGet('state');
   if (st) {
     strokes = st.strokes || {};
+    hide = st.hide || {};
     if (st.prefs) Object.keys(st.prefs).forEach(function (k) { prefs[k] = st.prefs[k]; });
     // 以前の版（ノートが1つだけ）のデータを引き継ぐ
     notebooks = st.notebooks || [{ id: newId('n'), name: 'ノート1', items: st.items || [] }];
@@ -631,6 +635,7 @@ async function loadState() {
         if (!bytes) continue;
         var pdf = await openPdf(bytes);
         docs[m.id] = { id: m.id, name: m.name, bytes: bytes, pdf: pdf };
+        applyHide(m.id);
       } catch (e) { console.log(e); }
     }
     notebooks.forEach(function (nb) {
@@ -645,7 +650,7 @@ function cleanupDocs() {
   var used = {};
   notebooks.forEach(function (nb) { nb.items.forEach(function (it) { if (it.docId) used[it.docId] = true; }); });
   Object.keys(docs).forEach(function (k) {
-    if (!used[k]) { delete docs[k]; kvDel('doc:' + k).catch(function () {}); }
+    if (!used[k]) { delete docs[k]; delete hide[k]; kvDel('doc:' + k).catch(function () {}); }
   });
 }
 
@@ -806,6 +811,78 @@ async function loadImages() {
   }
 }
 
+// ---------- PDFに元から入っている書き込み（Goodnotesの「編集可能なPDF」など） ----------
+// 消したものは、PDFを書き換えずに「表示しない」印を付ける。書き出すときに実際に取り除く
+function applyHide(docId) {
+  var h = hide[docId], d = docs[docId];
+  if (!h || !d) return;
+  Object.keys(h).forEach(function (id) { d.pdf.annotationStorage.setValue(id, { hidden: true }); });
+}
+function setAnnHidden(docId, id, on) {
+  hide[docId] = hide[docId] || {};
+  if (on) hide[docId][id] = true; else delete hide[docId][id];
+  docs[docId].pdf.annotationStorage.setValue(id, { hidden: !!on });
+}
+// そのページの書き込みの一覧を読む（位置はページに対する割合に直す）
+function loadAnns(it) {
+  var key = it.docId + '_' + it.pageIndex;
+  if (annData[key]) return Promise.resolve(annData[key]);
+  return docs[it.docId].pdf.getPage(it.pageIndex + 1).then(function (page) {
+    var vp = page.getViewport({ scale: 1 });
+    return page.getAnnotations().then(function (list) {
+      var out = [];
+      list.forEach(function (a) {
+        if (!a.rect || a.subtype === 'Link' || a.subtype === 'Popup' || a.subtype === 'Widget') return; // リンクや入力欄は対象外
+        var r = vp.convertToViewportRectangle(a.rect);
+        var o = { id: a.id, sub: a.subtype,
+          x0: Math.min(r[0], r[2]) / vp.width, x1: Math.max(r[0], r[2]) / vp.width,
+          y0: Math.min(r[1], r[3]) / vp.height, y1: Math.max(r[1], r[3]) / vp.height };
+        if (a.inkLists && a.inkLists.length) { // 手書きの線は、通った点も覚えておく（正確に当たり判定するため）
+          o.ink = a.inkLists.map(function (l) {
+            return l.map(function (q) { var v = vp.convertToViewportPoint(q.x, q.y); return [v[0] / vp.width, v[1] / vp.height]; });
+          });
+        }
+        out.push(o);
+      });
+      annData[key] = out;
+      return out;
+    });
+  }).catch(function (e) { console.log(e); annData[key] = []; return []; });
+}
+function pageAnns(i) { var it = items[i]; return (it && !it.blank && annData[it.docId + '_' + it.pageIndex]) || []; }
+var annTimer = null;
+function rerenderBase(i) { // PDFのページを描き直す（少し待ってまとめて）
+  clearTimeout(annTimer);
+  annTimer = setTimeout(function () {
+    var pg = pages[i];
+    if (!pg || !items[i] || items[i].blank) return;
+    delete thumbBase[items[i].docId + '_' + items[i].pageIndex];
+    pg.rendered = false; renderPage(i);
+  }, 120);
+}
+// 消しゴムが当たったPDFの書き込みを消す
+function eraseAnnAt(p, r) {
+  var it = items[cur];
+  if (it.blank) return false;
+  var px = p[0] * displayW, py = p[1] * displayH, hit = false;
+  pageAnns(cur).forEach(function (a) {
+    if (hide[it.docId] && hide[it.docId][a.id]) return;
+    if (eraseMode === 'hl' && a.sub !== 'Highlight') return;
+    var ok;
+    if (a.ink) ok = a.ink.some(function (l) { // 線のどこか（点と点の間も含む）に消しゴムが触れたか
+      for (var k = 0; k < l.length; k++) {
+        var q0 = [l[Math.max(0, k - 1)][0] * displayW, l[Math.max(0, k - 1)][1] * displayH], q1 = [l[k][0] * displayW, l[k][1] * displayH];
+        if (segDist([px, py], q0, q1) < r + 4) return true;
+      }
+      return false;
+    });
+    else ok = px >= a.x0 * displayW - r / 2 && px <= a.x1 * displayW + r / 2 && py >= a.y0 * displayH - r / 2 && py <= a.y1 * displayH + r / 2;
+    if (ok) { setAnnHidden(it.docId, a.id, true); hit = true; }
+  });
+  if (hit) rerenderBase(cur);
+  return hit;
+}
+
 // ---------- 縦一列の表示・拡大 ----------
 function pageWidth() { return Math.min(stage.clientWidth - 20, 1200) * zoom; }
 function itemAr(it) { return it.blank ? (it.ph || BLANK_H) / (it.pw || BLANK_W) : (it.ar || BLANK_H / BLANK_W); }
@@ -912,7 +989,8 @@ function renderPage(i) {
     var base = page.getViewport({ scale: 1 });
     var vp = page.getViewport({ scale: (pg.w / base.width) * pg.res });
     pg.bctx.setTransform(1, 0, 0, 1, 0, 0);
-    pg.task = page.render({ canvasContext: pg.bctx, viewport: vp });
+    loadAnns(it);
+    pg.task = page.render({ canvasContext: pg.bctx, viewport: vp, annotationMode: 3 }); // 3：消した書き込みを反映して描く
     var task = pg.task;
     return task.promise.then(function () { if (pg.task === task) pg.task = null; });
   }).catch(function (e) {
@@ -1093,7 +1171,7 @@ async function fillThumbs(token) { // サムネイルを1枚ずつ順に描く
           c.width = W; c.height = H;
           var cc = c.getContext('2d');
           cc.fillStyle = '#fff'; cc.fillRect(0, 0, W, H);
-          await page.render({ canvasContext: cc, viewport: vp }).promise;
+          await page.render({ canvasContext: cc, viewport: vp, annotationMode: 3 }).promise;
           thumbBase[key] = c;
         }
         if (token !== panelToken) return;
@@ -1275,9 +1353,26 @@ function boxHit(s, px, py) {
 function curId() { return items[cur].id; }
 function curStrokes() { var id = curId(); return strokes[id] || (strokes[id] = []); }
 function hist() { var id = curId(); return hists[id] || (hists[id] = { undo: [], redo: [] }); }
+// 今のページの状態（自分の書き込み＋PDFの書き込みのうち消したもの）
+function snapState() {
+  var it = items[cur], h = (!it.blank && hide[it.docId]) || {};
+  return JSON.stringify({ s: curStrokes(), a: pageAnns(cur).filter(function (x) { return h[x.id]; }).map(function (x) { return x.id; }) });
+}
+function restoreState(json) {
+  var o = JSON.parse(json), it = items[cur];
+  strokes[curId()] = o.s;
+  if (!it.blank) {
+    var changed = false, h = hide[it.docId] || {};
+    pageAnns(cur).forEach(function (x) {
+      var want = o.a.indexOf(x.id) >= 0;
+      if (!!h[x.id] !== want) { setAnnHidden(it.docId, x.id, want); changed = true; }
+    });
+    if (changed) rerenderBase(cur);
+  }
+}
 function snapshot() {
   var h = hist();
-  h.undo.push(JSON.stringify(curStrokes()));
+  h.undo.push(snapState());
   if (h.undo.length > 40) h.undo.shift();
   h.redo = [];
 }
@@ -1286,8 +1381,8 @@ function undo() {
   activate(cur);
   var h = hist();
   if (!h.undo.length) return;
-  h.redo.push(JSON.stringify(curStrokes()));
-  strokes[curId()] = JSON.parse(h.undo.pop());
+  h.redo.push(snapState());
+  restoreState(h.undo.pop());
   clearSel(); redrawStrokes(); scheduleSave();
 }
 function redo() {
@@ -1295,8 +1390,8 @@ function redo() {
   activate(cur);
   var h = hist();
   if (!h.redo.length) return;
-  h.undo.push(JSON.stringify(curStrokes()));
-  strokes[curId()] = JSON.parse(h.redo.pop());
+  h.undo.push(snapState());
+  restoreState(h.redo.pop());
   clearSel(); redrawStrokes(); scheduleSave();
 }
 
@@ -1330,6 +1425,7 @@ function eraseAt(p) {
     if (seg.length >= 2) out.push({ type: 'pen', color: s.color, w: s.w, alpha: s.alpha, pts: seg });
   });
   if (changed) { strokes[curId()] = out; redrawStrokes(); }
+  eraseAnnAt(p, r);
 }
 
 // ---------- 図形（線・四角・丸を自動で整える） ----------
@@ -1659,8 +1755,12 @@ stage.addEventListener('touchstart', function (e) {
     redrawStrokes();
     return;
   }
-  if (tool === 'eraser') { snapshot(); eraseSnap = true; eraseAt(p); return; }
+  if (tool === 'eraser' && eraseMode !== 'tape') { snapshot(); eraseSnap = true; eraseAt(p); return; }
   var hl = (tool === 'hl');
+  if (tool === 'eraser') { // 修正テープ：用紙の色の太い線でかくす（消せないPDFの中身にも使える）
+    current = { type: 'pen', color: (items[i].blank && items[i].bg) || '#ffffff', w: Math.max(8, widthPx * 2.5) * 2 / displayW, alpha: 1, pts: [p] };
+    redrawStrokes(); return;
+  }
   current = { type: 'pen', color: hl ? hlColor : color, w: (hl ? widthPx * 4 : widthPx) / displayW, alpha: hl ? 0.35 : 1, pts: [p] };
   if (tool === 'shape' && shapeKind !== 'auto') current.start = [px, py]; // ドラッグで図形を作る
   redrawStrokes();
@@ -1689,7 +1789,7 @@ stage.addEventListener('touchmove', function (e) {
     redrawStrokes();
     return;
   }
-  if (tool === 'eraser') { eraseAt(p); return; }
+  if (tool === 'eraser' && eraseMode !== 'tape') { eraseAt(p); return; }
   if (!current || current.snapped) return;
   if (!current.start) { // 指が止まっているか見る（6px以上動いたら、止まった時間を数え直す）
     var hx = p[0] * displayW, hy = p[1] * displayH;
@@ -1763,6 +1863,23 @@ function dataUrlToBytes(u) {
   for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i);
   return a;
 }
+// 消したPDFの書き込みを、書き出すPDFから取り除く
+function removeHiddenAnnots(doc, h) {
+  if (!h || !Object.keys(h).length) return;
+  try {
+    doc.getPages().forEach(function (page) {
+      var arr = page.node.Annots();
+      if (!arr) return;
+      for (var k = arr.size() - 1; k >= 0; k--) {
+        var ref = arr.get(k);
+        if (ref && ref.objectNumber !== undefined) {
+          var id = ref.objectNumber + 'R' + (ref.generationNumber ? ref.generationNumber : '');
+          if (h[id]) arr.remove(k);
+        }
+      }
+    });
+  } catch (e) { console.log(e); }
+}
 async function exportPdf() {
   if (!items.length) { alert('ページがありません'); return; }
   var w = window.open('', '_blank'); // タップ直後に開いてブロックを避ける
@@ -1778,7 +1895,10 @@ async function exportPdf() {
           page.drawRectangle({ x: 0, y: 0, width: page.getWidth(), height: page.getHeight(), color: PDFLib.rgb(((bn >> 16) & 255) / 255, ((bn >> 8) & 255) / 255, (bn & 255) / 255) });
         }
       } else {
-        if (!srcCache[it.docId]) srcCache[it.docId] = await PDFLib.PDFDocument.load(docs[it.docId].bytes.slice(0), { ignoreEncryption: true });
+        if (!srcCache[it.docId]) {
+          srcCache[it.docId] = await PDFLib.PDFDocument.load(docs[it.docId].bytes.slice(0), { ignoreEncryption: true });
+          removeHiddenAnnots(srcCache[it.docId], hide[it.docId]);
+        }
         var copied = await out.copyPages(srcCache[it.docId], [it.pageIndex]);
         page = out.addPage(copied[0]);
       }
@@ -1829,7 +1949,8 @@ async function exportBackup() {
     var imgs = {}, ik = Object.keys(imgIds);
     for (var i = 0; i < ik.length; i++) imgs[ik[i]] = await kvGet('img:' + ik[i]);
     var head = { format: 'nicenote', version: 1, app: APP_VERSION, exportedAt: new Date().toISOString(),
-      notebook: { name: nb.name, cover: nb.cover, paper: nb.paper, items: nb.items }, strokes: st, images: imgs };
+      notebook: { name: nb.name, cover: nb.cover, paper: nb.paper, items: nb.items }, strokes: st, images: imgs, hide: {} };
+    Object.keys(docIds).forEach(function (id) { if (hide[id]) head.hide[id] = hide[id]; });
     var parts = [JSON.stringify(head).slice(0, -1), ',"docs":['];
     Object.keys(docIds).forEach(function (id, n) {
       parts.push((n ? ',' : '') + '{"id":' + JSON.stringify(id) + ',"name":' + JSON.stringify(docs[id].name) + ',"data":"');
@@ -1879,6 +2000,7 @@ document.getElementById('bkFile').addEventListener('change', async function (e) 
       await kvPut('doc:' + id, bytes);
       docs[id] = { id: id, name: d.name, bytes: bytes, pdf: pdf };
       docMap[d.id] = id;
+      if (data.hide && data.hide[d.id]) { hide[id] = data.hide[d.id]; applyHide(id); }
     }
     var ik = Object.keys(data.images || {});
     for (i = 0; i < ik.length; i++) {
