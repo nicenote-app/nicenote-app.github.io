@@ -53,7 +53,7 @@ body:not(.edit) .draw{pointer-events:none}
 .fbtn{display:none;position:fixed;z-index:15;width:56px;height:56px;border-radius:50%;padding:0;font-size:24px;line-height:56px;text-align:center;background:rgba(32,96,224,.85);color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.4);touch-action:none}
 .fbtn.drag{background:rgba(240,138,0,.9)}
 /* メニュー */
-#menu{display:none;position:fixed;top:48px;left:6px;width:260px;background:#fff;border-radius:10px;box-shadow:0 2px 14px rgba(0,0,0,.5);z-index:40;overflow:hidden}
+#menu{display:none;position:fixed;top:48px;left:6px;width:270px;max-height:80%;overflow-y:auto;-webkit-overflow-scrolling:touch;background:#fff;border-radius:10px;box-shadow:0 2px 14px rgba(0,0,0,.5);z-index:40;overflow:hidden}
 .mi{display:block;width:100%;box-sizing:border-box;text-align:left;padding:13px 16px;font-size:16px;background:#fff;border-radius:0;border-bottom:1px solid #eee;color:#000}
 /* ページ一覧・設定・カラーピッカー */
 #panel,#settings{display:none;position:fixed;top:44px;left:0;right:0;bottom:0;background:#f4f4f4;overflow:auto;-webkit-overflow-scrolling:touch}
@@ -116,6 +116,8 @@ body.dark .cell.sel{background:#34507a}
   <button class="mi" onclick="closeMenu();togglePanel()">ページ一覧・整理</button>
   <button class="mi" id="bView" onclick="closeMenu();toggleView()">表示：縦スクロール</button>
   <button class="mi" onclick="closeMenu();exportPdf()">PDFに書き出す</button>
+  <button class="mi" onclick="closeMenu();exportBackup()">バックアップを保存（.nicenote）</button>
+  <label class="mi">バックアップを読み込む<input type="file" id="bkFile" style="display:none"></label>
   <button class="mi" onclick="closeMenu();toggleSettings()">設定</button>
   <button class="mi" onclick="closeMenu();toggleFull()">全画面</button>
 </div>
@@ -213,7 +215,7 @@ var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
 var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
-var APP_VERSION = '20';
+var APP_VERSION = '21';
 var ZOOM_MAX = 4;
 var SIZES = { 'A4': [595, 842], 'A5': [420, 595], 'B5': [516, 729], 'A3': [842, 1191], 'Letter': [612, 792], '正方形': [595, 595] };
 var PAPERS = ['#ffffff', '#fdf6e3', '#e8f4e8', '#e6f0fb', '#fde8ee', '#d9d9d9', '#1e1e1e'];
@@ -1584,6 +1586,110 @@ async function exportPdf() {
     alert('書き出しに失敗しました: ' + err.message);
   }
 }
+
+// ---------- バックアップ（.nicenote ファイル） ----------
+// 開いているノートを、PDF・書き込み・画像ごと1つのファイルにまとめる。中身はJSON。
+function b64Parts(u8, parts) { // 大きなデータを少しずつ文字に変える（メモリ節約）
+  var STEP = 24573; // 3の倍数
+  for (var i = 0; i < u8.length; i += STEP) parts.push(btoa(String.fromCharCode.apply(null, u8.subarray(i, i + STEP))));
+}
+function bytesFromB64(str) {
+  var b = atob(str), a = new Uint8Array(b.length);
+  for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i);
+  return a;
+}
+async function exportBackup() {
+  var nb = notebooks[active];
+  if (!nb.items.length) { alert('このノートにはページがありません'); return; }
+  var canDownload = ('download' in document.createElement('a'));
+  var w = canDownload ? null : window.open('', '_blank'); // 古いSafari用：タップ直後に開いておく
+  try {
+    var st = {}, docIds = {}, imgIds = {};
+    nb.items.forEach(function (it) {
+      st[it.id] = strokes[it.id] || [];
+      if (it.docId) docIds[it.docId] = true;
+      st[it.id].forEach(function (x) { if (x.type === 'image') imgIds[x.imgId] = true; });
+    });
+    var imgs = {}, ik = Object.keys(imgIds);
+    for (var i = 0; i < ik.length; i++) imgs[ik[i]] = await kvGet('img:' + ik[i]);
+    var head = { format: 'nicenote', version: 1, app: APP_VERSION, exportedAt: new Date().toISOString(),
+      notebook: { name: nb.name, cover: nb.cover, paper: nb.paper, items: nb.items }, strokes: st, images: imgs };
+    var parts = [JSON.stringify(head).slice(0, -1), ',"docs":['];
+    Object.keys(docIds).forEach(function (id, n) {
+      parts.push((n ? ',' : '') + '{"id":' + JSON.stringify(id) + ',"name":' + JSON.stringify(docs[id].name) + ',"data":"');
+      b64Parts(docs[id].bytes, parts);
+      parts.push('"}');
+    });
+    parts.push(']}');
+    var name = nb.name.replace(/[\\/:*?"<>|]/g, '_') + '.nicenote';
+    if (canDownload) {
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(parts, { type: 'application/octet-stream' }));
+      a.download = name;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    } else {
+      // ファイル名を付けて保存できないSafari：文字として開くので、共有ボタンから「ファイルに保存」する
+      alert('次の画面で、共有ボタン →「ファイルに保存」を選んでください。ファイル名は変わっても読み込めます。');
+      w.location.href = URL.createObjectURL(new Blob(parts, { type: 'text/plain' }));
+    }
+  } catch (err) {
+    if (w) w.close();
+    alert('バックアップの保存に失敗しました: ' + err.message);
+  }
+}
+function readText(f) {
+  return new Promise(function (res, rej) {
+    var r = new FileReader();
+    r.onload = function () { res(r.result); };
+    r.onerror = function () { rej(r.error); };
+    r.readAsText(f);
+  });
+}
+document.getElementById('bkFile').addEventListener('change', async function (e) {
+  var f = e.target.files[0];
+  e.target.value = '';
+  closeMenu();
+  if (!f) return;
+  try {
+    var data;
+    try { data = JSON.parse(await readText(f)); } catch (x) { throw new Error('ナイスノートのバックアップファイルではありません'); }
+    if (!data || data.format !== 'nicenote' || !data.notebook) throw new Error('ナイスノートのバックアップファイルではありません');
+    if (data.version > 1) throw new Error('新しい版のナイスノートで作られたファイルです。アプリを更新してください');
+    // 今あるノートとぶつからないように、IDをすべて付け直して「新しいノート」として追加する
+    var docMap = {}, imgMap = {}, i;
+    for (i = 0; i < (data.docs || []).length; i++) {
+      var d = data.docs[i], bytes = bytesFromB64(d.data), id = newId('d');
+      var pdf = await pdfjsLib.getDocument({ data: bytes.slice(0) }).promise;
+      await kvPut('doc:' + id, bytes);
+      docs[id] = { id: id, name: d.name, bytes: bytes, pdf: pdf };
+      docMap[d.id] = id;
+    }
+    var ik = Object.keys(data.images || {});
+    for (i = 0; i < ik.length; i++) {
+      if (data.images[ik[i]]) imgMap[ik[i]] = await storeImage(data.images[ik[i]]);
+    }
+    var newItems = [];
+    data.notebook.items.forEach(function (it) {
+      var n = clone(it), old = it.id;
+      if (!n.blank) { if (!docMap[n.docId]) return; n.docId = docMap[n.docId]; }
+      n.id = newId('r');
+      strokes[n.id] = clone((data.strokes || {})[old] || []).filter(function (x) {
+        if (x.type !== 'image') return true;
+        if (!imgMap[x.imgId]) return false;
+        x.imgId = imgMap[x.imgId]; return true;
+      });
+      newItems.push(n);
+    });
+    var name = String(data.notebook.name || 'ノート'), base = name, k = 2;
+    while (notebooks.some(function (nb) { return nb.name === name; })) name = base + ' (' + (k++) + ')';
+    notebooks.push({ id: newId('n'), name: name, cover: data.notebook.cover, paper: data.notebook.paper, items: newItems });
+    setActive(notebooks.length - 1);
+    await saveState();
+    alert('「' + name + '」として読み込みました（' + newItems.length + 'ページ）');
+  } catch (err) {
+    alert('読み込めませんでした: ' + err.message);
+  }
+});
 
 // ---------- 起動 ----------
 (async function init() {
