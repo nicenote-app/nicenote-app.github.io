@@ -209,6 +209,7 @@ var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
 var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
+var APP_VERSION = '16';
 var ZOOMS = [1, 1.5, 2, 3, 4];
 var SIZES = { 'A4': [595, 842], 'A5': [420, 595], 'B5': [516, 729], 'A3': [842, 1191], 'Letter': [612, 792], '正方形': [595, 595] };
 var PAPERS = ['#ffffff', '#fdf6e3', '#e8f4e8', '#e6f0fb', '#fde8ee', '#d9d9d9', '#1e1e1e'];
@@ -275,6 +276,13 @@ function toggleFull() {
   if (req) { try { req.call(el); return; } catch (e) {} }
   alert('このSafariは全画面表示に対応していません。共有ボタン →「ホーム画面に追加」で追加したアイコンから開くと、アドレスバーなしの全画面で使えます');
 }
+// 最新版を取り直して開き直す（メモは消えません）
+function updateApp() {
+  var done = function () { window.location.reload(true); };
+  if (!('serviceWorker' in navigator)) { done(); return; }
+  navigator.serviceWorker.getRegistration().then(function (r) { return r ? r.update() : null; })
+    .then(function () { setTimeout(done, 1500); }, done);
+}
 function toggleMenu() { var m = document.getElementById('menu'); m.style.display = (m.style.display === 'block') ? 'none' : 'block'; }
 function closeMenu() { document.getElementById('menu').style.display = 'none'; }
 function applyBodyClass() {
@@ -312,6 +320,9 @@ function renderSettings() {
   }
   document.getElementById('settings').innerHTML =
     '<button onclick="toggleSettings()">閉じる</button>' +
+    '<h3>アプリの更新</h3>' +
+    '<div>今のバージョン：' + APP_VERSION + '</div>' +
+    '<button onclick="updateApp()">最新版に更新する（オンラインで押してください）</button>' +
     '<h3>表示</h3>' +
     '<button onclick="setPref(\'dark\')">ダークモード：' + (prefs.dark ? 'オン' : 'オフ') + '</button>' +
     '<button onclick="setPref(\'bottom\')">ツールバーの位置：' + (prefs.bottom ? '下' : '上') + '</button>' +
