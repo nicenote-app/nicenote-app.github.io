@@ -210,8 +210,8 @@ var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
 var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
-var APP_VERSION = '18';
-var ZOOMS = [1, 1.5, 2, 3, 4];
+var APP_VERSION = '19';
+var ZOOM_MAX = 4;
 var SIZES = { 'A4': [595, 842], 'A5': [420, 595], 'B5': [516, 729], 'A3': [842, 1191], 'Letter': [612, 792], '正方形': [595, 595] };
 var PAPERS = ['#ffffff', '#fdf6e3', '#e8f4e8', '#e6f0fb', '#fde8ee', '#d9d9d9', '#1e1e1e'];
 var COVERS = ['#888888', '#e02020', '#f08a00', '#e0c000', '#1a9e3a', '#2060e0', '#8a2be2', '#ff69b4'];
@@ -226,7 +226,7 @@ var hists = {};       // itemId -> {undo:[], redo:[]}
 var images = {};      // imgId -> {img}
 var pages = [];       // 画面上のページ要素
 var prefs = { custom: [], palm: 'off', view: 'scroll', dark: false, bottom: false, tools: [] }; // view: 'scroll'（縦一列）か 'single'（1ページずつ）
-var cur = 0, zoomI = 0;
+var cur = 0, zoom = 1; // zoom: 1〜4 の無段階
 var mode = 'read';
 var tool = 'pen', eraseMode = 'stroke', color = '#000000', hlColor = '#ffff00';
 var widthPx = 2.5, textPx = 18, shapeKind = 'line';
@@ -650,7 +650,7 @@ async function loadImages() {
 }
 
 // ---------- 縦一列の表示・拡大 ----------
-function pageWidth() { return Math.min(stage.clientWidth - 20, 1200) * ZOOMS[zoomI]; }
+function pageWidth() { return Math.min(stage.clientWidth - 20, 1200) * zoom; }
 function itemAr(it) { return it.blank ? (it.ph || BLANK_H) / (it.pw || BLANK_W) : (it.ar || BLANK_H / BLANK_W); }
 function rebuild() { // ページ要素を作り直す（追加・削除・並べ替えのあと）
   col.innerHTML = '';
@@ -681,27 +681,56 @@ function layout() { // サイズを決めて、見えているページだけ描
     pg.rendered = false; pg.token++;
     pg.base.width = 0; pg.draw.width = 0; // 一度解放して描き直す
   });
-  document.getElementById('zoomLbl').textContent = Math.round(ZOOMS[zoomI] * 100) + '%';
+  document.getElementById('zoomLbl').textContent = Math.round(zoom * 100) + '%';
   updateVisible();
 }
-function setZoom(d) {
-  var n = zoomI + d;
-  if (n < 0 || n >= ZOOMS.length) return;
-  // 画面中央の位置を保ったまま拡大・縮小する
-  var fx = (stage.scrollLeft + stage.clientWidth / 2) / Math.max(1, stage.scrollWidth);
-  var fy = (stage.scrollTop + stage.clientHeight / 2) / Math.max(1, stage.scrollHeight);
-  zoomI = n; clearSel();
+// 倍率を z にする。(cx, cy) は画面上で動かさずに保つ点（省略時は表示の中央）
+function zoomTo(z, cx, cy) {
+  z = Math.max(1, Math.min(ZOOM_MAX, Math.round(z * 100) / 100));
+  if (z === zoom) return;
+  var r = stage.getBoundingClientRect();
+  var px = (cx === undefined) ? stage.clientWidth / 2 : cx - r.left;
+  var py = (cy === undefined) ? stage.clientHeight / 2 : cy - r.top;
+  var f = z / zoom;
+  var X = stage.scrollLeft + px, Y = stage.scrollTop + py;
+  zoom = z; clearSel();
   layout();
-  stage.scrollLeft = fx * stage.scrollWidth - stage.clientWidth / 2;
-  stage.scrollTop = fy * stage.scrollHeight - stage.clientHeight / 2;
+  stage.scrollLeft = X * f - px;
+  stage.scrollTop = Y * f - py;
   updateVisible();
 }
-// 2本指のピンチ：Safariの画面ごとの拡大（ボタンまでずれる）を止めて、ページだけを拡大・縮小する
-document.addEventListener('gesturestart', function (e) { e.preventDefault(); }, { passive: false });
-document.addEventListener('gesturechange', function (e) { e.preventDefault(); }, { passive: false });
+function setZoom(d) { zoomTo(d > 0 ? zoom * 1.25 : zoom / 1.25); } // − ＋ ボタン
+
+// 2本指のピンチで無段階に拡大・縮小する。
+// Safariの画面ごとの拡大（ボタンまでずれる）は止めて、ページだけを拡大する。
+var pinch = null, pinchMid = null;
+document.addEventListener('touchstart', trackMid, { passive: true });
+document.addEventListener('touchmove', trackMid, { passive: true });
+function trackMid(e) { // 2本の指の真ん中を覚えておく
+  if (e.touches.length === 2) pinchMid = [(e.touches[0].clientX + e.touches[1].clientX) / 2, (e.touches[0].clientY + e.touches[1].clientY) / 2];
+}
+document.addEventListener('gesturestart', function (e) {
+  e.preventDefault();
+  if (!pages.length || document.getElementById('panel').style.display === 'block' || document.getElementById('settings').style.display === 'block') { pinch = null; return; }
+  var r = stage.getBoundingClientRect();
+  var mid = pinchMid || [r.left + r.width / 2, r.top + r.height / 2];
+  pinch = { z0: zoom, f: 1, cx: mid[0], cy: mid[1] };
+  // つまんでいる間は、描き直さずに見た目だけ拡大する（軽くするため）
+  col.style.transformOrigin = (stage.scrollLeft + mid[0] - r.left - col.offsetLeft) + 'px ' + (stage.scrollTop + mid[1] - r.top - col.offsetTop) + 'px';
+}, { passive: false });
+document.addEventListener('gesturechange', function (e) {
+  e.preventDefault();
+  if (!pinch) return;
+  pinch.f = Math.max(1, Math.min(ZOOM_MAX, pinch.z0 * e.scale)) / pinch.z0;
+  col.style.transform = 'scale(' + pinch.f + ')';
+  document.getElementById('zoomLbl').textContent = Math.round(pinch.z0 * pinch.f * 100) + '%';
+}, { passive: false });
 document.addEventListener('gestureend', function (e) {
   e.preventDefault();
-  if (e.scale > 1.25) setZoom(1); else if (e.scale < 0.8) setZoom(-1);
+  if (!pinch) return;
+  var p = pinch; pinch = null;
+  col.style.transform = ''; col.style.transformOrigin = '';
+  zoomTo(p.z0 * p.f, p.cx, p.cy); // 指を離したら、その倍率できれいに描き直す
 }, { passive: false });
 function sizeCanvas(c, ctx, pg) {
   c.width = Math.round(pg.w * pg.res); c.height = Math.round(pg.h * pg.res);
@@ -743,7 +772,7 @@ function updateVisible() {
     updateInfo(); return;
   }
   var top = stage.scrollTop, bottom = top + stage.clientHeight;
-  var margin = stage.clientHeight / ZOOMS[zoomI]; // 少し先まで描いておく
+  var margin = stage.clientHeight / zoom; // 少し先まで描いておく
   var bestI = 0, bestD = 1e12, centerY = top + stage.clientHeight / 2;
   pages.forEach(function (pg, i) {
     var y0 = pg.el.offsetTop, y1 = y0 + pg.h;
@@ -832,7 +861,7 @@ stage.addEventListener('mousedown', closeMenu);
 // 1ページずつ表示のとき、読み出しモードで左右スワイプするとページが変わる
 var swipe = null;
 stage.addEventListener('touchstart', function (e) {
-  swipe = (prefs.view === 'single' && mode === 'read' && zoomI === 0 && e.touches.length === 1) ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+  swipe = (prefs.view === 'single' && mode === 'read' && zoom === 1 && e.touches.length === 1) ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
 }, { passive: true });
 stage.addEventListener('touchend', function (e) {
   if (!swipe || e.changedTouches.length !== 1) return;
