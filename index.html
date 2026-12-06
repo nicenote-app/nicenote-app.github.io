@@ -137,7 +137,7 @@ body.dark .cell.sel{background:#34507a}
   <button class="mi" id="bPdark" onclick="closeMenu();togglePdark()">ページを黒い背景にする（白黒反転）</button>
   <button class="mi" onclick="closeMenu();exportPdf()">PDFに書き出す</button>
   <button class="mi" onclick="closeMenu();exportBackup()">バックアップを保存（.nicenote）</button>
-  <label class="mi">バックアップを読み込む<input type="file" id="bkFile" style="display:none"></label>
+  <label class="mi">ファイルを読み込む（.nicenote / .goodnotes）<input type="file" id="bkFile" style="display:none"></label>
   <button class="mi" onclick="closeMenu();toggleSettings()">設定</button>
   <button class="mi" onclick="closeMenu();toggleFull()">全画面</button>
   <button class="mi" onclick="closeMenu();toggleContact()">お問い合わせ</button>
@@ -253,6 +253,7 @@ window.onerror = function (msg, src, line) {
 <!-- PDFの部品は、このサイト自身に置いたものを読む（外部のサーバーに頼らないため）。古いSafari（iOS 12など）でも動く legacy ビルド -->
 <script src="lib/pdfjs/pdf.min.js"></script>
 <script src="lib/pdf-lib/pdf-lib.min.js"></script>
+<script src="lib/goodnotes-import.js"></script>
 <script>
 if (typeof pdfjsLib === 'undefined') throw new Error('PDF.jsを読み込めませんでした。通信を確認してください');
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdfjs/pdf.worker.min.js';
@@ -262,7 +263,7 @@ var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
 var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
-var APP_VERSION = '29';
+var APP_VERSION = '30';
 var PDFJS_BASE = window.location.href.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + 'lib/pdfjs/'; // 完全なアドレスにする（PDFの部品は別の場所で動くため）
 // PDFを開く。フォントが埋め込まれていないPDF（日本語の小さな文字など）も表示できるように、
 // 文字コード表（CMap）と標準フォントの置き場所を渡す
@@ -2047,6 +2048,9 @@ document.getElementById('bkFile').addEventListener('change', async function (e) 
   closeMenu();
   if (!f) return;
   try {
+    // 先頭が zip の印（PK）なら Goodnotes のファイルとして読む
+    var headBytes = new Uint8Array(await readFile(f.slice(0, 4)));
+    if (headBytes[0] === 0x50 && headBytes[1] === 0x4b) { await importGoodnotes(f); return; }
     var data;
     try { data = JSON.parse(await readText(f)); } catch (x) { throw new Error('ナイスノートのバックアップファイルではありません'); }
     if (!data || data.format !== 'nicenote' || !data.notebook) throw new Error('ナイスノートのバックアップファイルではありません');
@@ -2099,6 +2103,53 @@ document.getElementById('bkFile').addEventListener('change', async function (e) 
     alert('読み込めませんでした: ' + err.message);
   }
 });
+
+// ---------- Goodnotes のファイル（.goodnotes）を読み込む（試験的） ----------
+// 読めるのは、ページの並び・背景のPDF・手書きの線と蛍光ペン。文字ボックスや貼り付けた画像などは読めない
+async function importGoodnotes(f) {
+  if (typeof GN === 'undefined') throw new Error('読み込み用の部品がありません。アプリを更新してください');
+  if (f.size > 25 * 1024 * 1024 && !confirm('大きなファイルです（' + Math.round(f.size / 1024 / 1024) + 'MB）。古い端末ではメモリが足りずに失敗することがあります。続けますか？')) return;
+  var gn = GN.read(await readFile(f));
+  if (!gn.pages.length) throw new Error('ページが見つかりませんでした');
+  var docOf = {}, newItems = [], noBg = 0;
+  for (var i = 0; i < gn.pages.length; i++) {
+    var p = gn.pages[i], item = null;
+    if (p.att) {
+      if (docOf[p.att] === undefined) { // 背景のファイルを、最初に出てきたときに1回だけ取り込む
+        docOf[p.att] = null;
+        try {
+          var bytes = gn.attachment(p.att);
+          if (bytes && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46) { // %PDF
+            var pdf = await openPdf(bytes), id = newId('d');
+            await kvPut('doc:' + id, bytes);
+            docs[id] = { id: id, name: (gn.title || 'Goodnotes') + '.pdf', bytes: bytes, pdf: pdf };
+            docOf[p.att] = id;
+          }
+        } catch (e) { console.log(e); }
+      }
+      var docId = docOf[p.att];
+      if (docId && p.pdfPage >= 1 && p.pdfPage <= docs[docId].pdf.numPages) {
+        var vp = (await docs[docId].pdf.getPage(p.pdfPage)).getViewport({ scale: 1 });
+        item = { id: newId('q'), docId: docId, pageIndex: p.pdfPage - 1, ar: vp.height / vp.width };
+      }
+    }
+    if (!item) { // 背景がPDFでないページは、同じ形の白紙にする
+      if (p.att) noBg++;
+      item = { id: newId('q'), blank: true, pw: BLANK_W, ph: Math.round(BLANK_W * p.h / p.w), bg: '#ffffff' };
+    }
+    strokes[item.id] = gn.strokes(p);
+    newItems.push(item);
+  }
+  var name = String(gn.title || f.name.replace(/\.goodnotes$/i, '') || 'Goodnotes'), base = name, k = 2;
+  while (notebooks.some(function (nb) { return nb.name === name; })) name = base + ' (' + (k++) + ')';
+  notebooks.push({ id: newId('n'), name: name, items: newItems });
+  setActive(notebooks.length - 1);
+  await saveState();
+  alert('「' + name + '」として読み込みました。\n' + newItems.length + 'ページ、線 ' + gn.stats.strokes + '本' +
+    (noBg ? '\n背景を読めなかったページ：' + noBg + '（白紙にしました）' : '') +
+    (gn.stats.noStrokeFile ? '\n線を読めなかったページ：' + gn.stats.noStrokeFile : '') +
+    '\n\n読み込めるのは手書きの線と蛍光ペンだけです。文字ボックスや貼り付けた画像などは入りません。');
+}
 
 // ---------- 起動 ----------
 (async function init() {
