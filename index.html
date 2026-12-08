@@ -265,7 +265,7 @@ var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
 var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
-var APP_VERSION = '37';
+var APP_VERSION = '38';
 var PDFJS_BASE = window.location.href.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + 'lib/pdfjs/'; // 完全なアドレスにする（PDFの部品は別の場所で動くため）
 // PDFを開く。フォントが埋め込まれていないPDF（日本語の小さな文字など）も表示できるように、
 // 文字コード表（CMap）と標準フォントの置き場所を渡す
@@ -1953,7 +1953,7 @@ function addInkAnnot(out, page, g, s) {
 }
 // 今のノートをPDFに組み立てる。penMode：'annot'（線を注釈として入れる）/ 'flat'（線も画像にする）/ 'none'（線は入れない）
 // 戻り値：{ bytes, geoms: 各ページの表示上の大きさ }
-async function buildPdf(penMode, plain) { // plain：昔ながらの書き方で保存する（Goodnotes は新しい書き方のPDFを背景に出せない）
+async function buildPdf(penMode, plain, noText) { // noText：文字は焼き付けない（Goodnotes書き出しでは、文字はGoodnotesの文字として入れる） // plain：昔ながらの書き方で保存する（Goodnotes は新しい書き方のPDFを背景に出せない）
     var out = await PDFLib.PDFDocument.create();
     var srcCache = {}, S = 2, flatten = (penMode === 'flat'), geoms = [];
     for (var i = 0; i < items.length; i++) {
@@ -1977,7 +1977,7 @@ async function buildPdf(penMode, plain) { // plain：昔ながらの書き方で
       geoms.push(g);
       if (!list.length) continue;
       // 画像として重ねるもの：文字と写真（日本語フォントをPDFに入れられないため）。「焼き付け」設定のときは線も含める
-      var raster = flatten ? list : list.filter(function (s) { return s.type !== 'pen'; });
+      var raster = flatten ? list : list.filter(function (s) { return s.type !== 'pen' && !(noText && s.type === 'text'); });
       if (raster.length) {
         var c = document.createElement('canvas');
         c.width = Math.round(g.dispW * S); c.height = Math.round(g.dispH * S);
@@ -2035,10 +2035,19 @@ async function exportGoodnotes() {
   if (typeof GNX === 'undefined') { alert('書き出し用の部品がありません。アプリを更新してください'); return; }
   var w = ('download' in document.createElement('a')) ? null : window.open('', '_blank');
   try {
-    var built = await buildPdf('none', true), nPen = 0, nOther = 0, K = 11 / 6; // Goodnotesは、PDFの大きさの 11/6 倍の座標を使う
+    var built = await buildPdf('none', true, true), nPen = 0, nOther = 0, nText = 0, K = 11 / 6, mc = document.createElement('canvas').getContext('2d'); // Goodnotesは、PDFの大きさの 11/6 倍の座標を使う
     var gp = items.map(function (it, i) {
-      var g = built.geoms[i], W = g.dispW * K, H = g.dispH * K, list = [];
+      var g = built.geoms[i], W = g.dispW * K, H = g.dispH * K, list = [], texts = [];
       (strokes[it.id] || []).forEach(function (s) {
+        if (s.type === 'text') { // Goodnotesの文字の箱にする（箱の内側には上下左右10ずつの余白がある）
+          if (!s.text) return;
+          var fs = s.size * W, lines = s.text.split('\n'), tw = 0, tn = parseInt(s.color.slice(1), 16);
+          mc.font = fs + 'px sans-serif';
+          lines.forEach(function (l) { tw = Math.max(tw, mc.measureText(l).width); });
+          texts.push({ text: s.text, x: s.x * W - 10, y: s.y * H - 10, size: fs, r: ((tn >> 16) & 255) / 255, g: ((tn >> 8) & 255) / 255, b: (tn & 255) / 255,
+            w: tw * 1.15 + fs + 20, h: lines.length * fs * 1.25 + 20 }); // 字の形が違っても折り返さないよう、幅に少し余裕を持たせる
+          nText++; return;
+        }
         if (s.type !== 'pen') { nOther++; return; }
         if (!s.pts.length) return;
         var path = [];
@@ -2048,7 +2057,7 @@ async function exportGoodnotes() {
         list.push({ r: ((n >> 16) & 255) / 255, g: ((n >> 8) & 255) / 255, b: (n & 255) / 255, hl: s.alpha < 1, width: s.w * W / 2, paths: [path] });
         nPen++;
       });
-      return { pdf: Math.floor(i / 100), pdfPage: (i % 100) + 1, w: W, h: H, strokes: list };
+      return { pdf: Math.floor(i / 100), pdfPage: (i % 100) + 1, w: W, h: H, strokes: list, texts: texts };
     });
     // 背景のPDFは、Goodnotesの決まりに合わせて100ページごとに分ける
     var pdfs = [];
@@ -2066,7 +2075,8 @@ async function exportGoodnotes() {
     var data = GNX.build({ title: name, pdfs: pdfs, thumb: await makeThumb(), pages: gp });
     saveBlob([data], name.replace(/[\\/:*?"<>|]/g, '_') + '.goodnotes', w);
     alert('Goodnotes形式で書き出しました。\n' + items.length + 'ページ、線 ' + nPen + '本' +
-      (nOther ? '\n文字・写真 ' + nOther + '個は、背景に焼き付けて入れました（Goodnotesでは動かせません）' : '') +
+      (nText ? '\n文字 ' + nText + '個（Goodnotesで書き換えられます）' : '') +
+      (nOther ? '\n写真 ' + nOther + '個は、背景に焼き付けて入れました（Goodnotesでは動かせません）' : '') +
       '\n\n試験的な機能です。Goodnotesの更新で開けなくなることがあります。');
   } catch (err) {
     if (w) w.close();
