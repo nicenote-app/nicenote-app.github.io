@@ -265,7 +265,7 @@ var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
 var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
-var APP_VERSION = '32';
+var APP_VERSION = '33';
 var PDFJS_BASE = window.location.href.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + 'lib/pdfjs/'; // 完全なアドレスにする（PDFの部品は別の場所で動くため）
 // PDFを開く。フォントが埋め込まれていないPDF（日本語の小さな文字など）も表示できるように、
 // 文字コード表（CMap）と標準フォントの置き場所を渡す
@@ -2032,10 +2032,22 @@ async function exportGoodnotes() {
         list.push({ r: ((n >> 16) & 255) / 255, g: ((n >> 8) & 255) / 255, b: (n & 255) / 255, hl: s.alpha < 1, width: s.w * W / 2, paths: [path] });
         nPen++;
       });
-      return { w: W, h: H, strokes: list };
+      return { pdf: Math.floor(i / 100), pdfPage: (i % 100) + 1, w: W, h: H, strokes: list };
     });
+    // 背景のPDFは、Goodnotesの決まりに合わせて100ページごとに分ける
+    var pdfs = [];
+    if (items.length <= 100) pdfs.push({ data: built.bytes, count: items.length });
+    else {
+      var whole = await PDFLib.PDFDocument.load(built.bytes);
+      for (var st = 0; st < items.length; st += 100) {
+        var part = await PDFLib.PDFDocument.create(), idx = [];
+        for (var q = st; q < Math.min(st + 100, items.length); q++) idx.push(q);
+        (await part.copyPages(whole, idx)).forEach(function (pg) { part.addPage(pg); });
+        pdfs.push({ data: await part.save(), count: idx.length });
+      }
+    }
     var name = notebooks[active].name;
-    var data = GNX.build({ title: name, pdf: built.bytes, thumb: await makeThumb(), pages: gp });
+    var data = GNX.build({ title: name, pdfs: pdfs, thumb: await makeThumb(), pages: gp });
     saveBlob([data], name.replace(/[\\/:*?"<>|]/g, '_') + '.goodnotes', w);
     alert('Goodnotes形式で書き出しました。\n' + items.length + 'ページ、線 ' + nPen + '本' +
       (nOther ? '\n文字・写真 ' + nOther + '個は、背景に焼き付けて入れました（Goodnotesでは動かせません）' : '') +
