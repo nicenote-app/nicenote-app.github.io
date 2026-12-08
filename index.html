@@ -271,8 +271,8 @@ window.onerror = function (msg, src, line) {
 <!-- PDFの部品は、このサイト自身に置いたものを読む（外部のサーバーに頼らないため）。古いSafari（iOS 12など）でも動く legacy ビルド -->
 <script src="lib/pdfjs/pdf.min.js"></script>
 <script src="lib/pdf-lib/pdf-lib.min.js"></script>
-<script src="lib/goodnotes-import.js?v=42"></script>
-<script src="lib/goodnotes-export.js?v=42"></script>
+<script src="lib/goodnotes-import.js?v=43"></script>
+<script src="lib/goodnotes-export.js?v=43"></script>
 <script>
 if (typeof pdfjsLib === 'undefined') throw new Error('PDF.jsを読み込めませんでした。通信を確認してください');
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdfjs/pdf.worker.min.js';
@@ -282,7 +282,7 @@ var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
 var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
-var APP_VERSION = '42';
+var APP_VERSION = '43';
 var PDFJS_BASE = window.location.href.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + 'lib/pdfjs/'; // 完全なアドレスにする（PDFの部品は別の場所で動くため）
 // PDFを開く。フォントが埋め込まれていないPDF（日本語の小さな文字など）も表示できるように、
 // 文字コード表（CMap）と標準フォントの置き場所を渡す
@@ -805,13 +805,13 @@ function addBlank(pat) { // pat を指定すると、その罫線の用紙にす
   scheduleSave(); rebuild(); scrollToPage(at);
 }
 // ノートの最後に新しいページを足す（スワイプで追加）。最後が白紙ページなら同じ用紙、PDFならノートの用紙設定を使う
-function addPageEnd() {
-  var last = items[items.length - 1], d = blankDims(notebooks[active]), pa = paperOf(notebooks[active]);
+function addPageEnd(atStart) { // atStart：ノートの先頭に足す（となりのページが白紙なら同じ用紙にする）
+  var last = items[atStart ? 0 : items.length - 1], d = blankDims(notebooks[active]), pa = paperOf(notebooks[active]);
   var it = (last && last.blank) ? { pw: last.pw, ph: last.ph, bg: last.bg, pat: safePat(last.pat) } : { pw: d[0], ph: d[1], bg: pa.bg, pat: safePat(pa.pat) };
   it.id = newId('b'); it.blank = true;
-  items.push(it);
-  scheduleSave(); rebuild(); scrollToPage(items.length - 1);
-  showHint('新しいページを追加しました', 1400);
+  if (atStart) items.unshift(it); else items.push(it);
+  scheduleSave(); rebuild(); scrollToPage(atStart ? 0 : items.length - 1);
+  showHint(atStart ? '先頭に新しいページを追加しました' : '新しいページを追加しました', 1400);
 }
 var hintTimer = null;
 function showHint(text, ms) { // 画面の下に短い案内を出す
@@ -1203,7 +1203,7 @@ stage.addEventListener('touchend', function (e) {
     else go(dx < 0 ? 1 : -1);
   }
 }, { passive: true });
-// 縦に並べる表示：いちばん下まで来てから、さらに上へ大きく引っぱって離すと新しいページを追加
+// 縦に並べる表示：いちばん下まで来てから、さらに上へ大きく引っぱって離すと最後に、いちばん上でさらに下へ引っぱって離すと先頭に、新しいページを追加
 // 読むモードは1本指、書くモードは2本指（1本指は書く操作のため）
 var pull = null;
 function pullY(e) {
@@ -1211,21 +1211,24 @@ function pullY(e) {
   if (e.touches.length !== n) return null;
   return (n === 2) ? (e.touches[0].clientY + e.touches[1].clientY) / 2 : e.touches[0].clientY;
 }
+function atEnd() { return stage.scrollTop + stage.clientHeight >= stage.scrollHeight - 4; }
+function atTop() { return stage.scrollTop <= 2; }
 stage.addEventListener('touchstart', function (e) {
   var y = pullY(e);
-  pull = (y !== null && prefs.view !== 'single' && items.length && !pinch && stage.scrollTop + stage.clientHeight >= stage.scrollHeight - 4) ? { y: y, on: false } : null;
+  pull = (y !== null && prefs.view !== 'single' && items.length && !pinch && (atEnd() || atTop())) ? { y: y, on: 0, end: atEnd(), top: atTop() } : null;
 }, { passive: true });
 stage.addEventListener('touchmove', function (e) {
   if (!pull) return;
   var y = pullY(e);
   if (y === null || pinch) { pull = null; showHint(''); return; }
-  var on = (pull.y - y > 120) && stage.scrollTop + stage.clientHeight >= stage.scrollHeight - 4;
-  if (on !== pull.on) { pull.on = on; showHint(on ? '指を離すと新しいページを追加' : ''); }
+  // on：1＝いちばん下で上へ引いた（最後に追加）、-1＝いちばん上で下へ引いた（先頭に追加）
+  var on = (pull.end && pull.y - y > 120 && atEnd()) ? 1 : ((pull.top && y - pull.y > 120 && atTop()) ? -1 : 0);
+  if (on !== pull.on) { pull.on = on; showHint(on > 0 ? '指を離すと新しいページを追加' : (on < 0 ? '指を離すと先頭に新しいページを追加' : '')); }
 }, { passive: true });
 function endPull(e) {
   if (!pull) return;
   var p = pull; pull = null;
-  if (p.on && e.type === 'touchend') addPageEnd(); else showHint('');
+  if (p.on && e.type === 'touchend') addPageEnd(p.on < 0); else showHint('');
 }
 stage.addEventListener('touchend', endPull);
 stage.addEventListener('touchcancel', endPull);
