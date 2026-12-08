@@ -128,6 +128,13 @@ body.dark #lib .card{background:#3a3a3a}
 #lib .card .cv{height:96px;border-bottom:8px solid #888}
 #lib .card .ct{padding:6px 8px;font-size:13px;line-height:1.5}
 #lib .card button{margin:0 4px 6px 8px;padding:3px 7px;font-size:12px}
+#laser{display:none;position:fixed;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;background:rgba(255,30,30,.85);box-shadow:0 0 12px 4px rgba(255,0,0,.55);pointer-events:none;z-index:45}
+#mag{display:none;position:fixed;top:150px;right:8px;width:240px;height:240px;border:2px solid #333;border-radius:8px;background:#fff;overflow:hidden;pointer-events:none;z-index:30;box-shadow:0 2px 10px rgba(0,0,0,.4)}
+#mag canvas{width:240px;height:240px;display:block}
+#stk{display:none;position:fixed;left:0;right:0;bottom:0;background:#fff;padding:8px;z-index:30;box-shadow:0 -2px 8px rgba(0,0,0,.3)}
+body.bottom #stk{bottom:44px}
+#stk button{font-size:26px;width:52px;height:52px;margin:3px;background:#f4f4f4;border:1px solid #ccc;border-radius:8px}
+#stk button.x{width:auto;height:auto;font-size:13px;margin:0 0 6px;padding:6px 10px}
 #contact h3{margin:14px 0 6px;font-size:16px}
 #contact button,#contact select{background:#fff;margin:0 4px 4px 0}
 #contact textarea,#contact select,#contact input[type=email]{width:100%;max-width:560px;box-sizing:border-box;font-size:16px;padding:8px;border:1px solid #bbb;border-radius:6px;font-family:inherit;margin-top:4px;-webkit-user-select:text;user-select:text}
@@ -193,6 +200,9 @@ body.dark .cell.sel{background:#34507a}
   <button class="zb" onclick="setZoom(1)">＋</button>
   <button id="bMode" onclick="setMode(mode === 'read' ? 'edit' : 'read')">書く</button>
 </div>
+<div id="laser"></div>
+<div id="mag"><canvas id="magc" width="240" height="240"></canvas></div>
+<div id="stk"><button class="x" onclick="closeSticker()">閉じる</button><div id="stkBody"></div></div>
 <div id="menu">
   <label class="mi">PDFを追加<input type="file" id="file" accept="application/pdf" multiple style="display:none"></label>
   <button class="mi" onclick="closeMenu();addBlank()">白紙ページを追加</button>
@@ -202,6 +212,9 @@ body.dark .cell.sel{background:#34507a}
   <button class="mi" onclick="addNotebook()">新しいノートを作る</button>
   <button class="mi" onclick="closeMenu();togglePanel()">ページ一覧・整理</button>
   <button class="mi" onclick="closeMenu();openFind()">しおり・ページ検索</button>
+  <button class="mi" onclick="closeMenu();addBoard()">ホワイトボード（縦に長い白紙）を追加</button>
+  <button class="mi" id="bLaser" onclick="closeMenu();toggleLaser()">レーザーポインタ（保存されない赤い点）</button>
+  <button class="mi" id="bMag" onclick="closeMenu();toggleMag()">拡大窓（書いている場所を2.5倍で見る）</button>
   <button class="mi" onclick="closeMenu();openLib()">ノート一覧（表紙・フォルダ）</button>
   <button class="mi" id="bView" onclick="closeMenu();toggleView()">表示：縦スクロール</button>
   <button class="mi" id="bPdark" onclick="closeMenu();togglePdark()">ページを黒い背景にする（白黒反転）</button>
@@ -218,6 +231,11 @@ body.dark .cell.sel{background:#34507a}
   <button class="tb" id="t_hl" data-k="hl" onclick="setTool('hl')"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13l8-9 4 4-8 9z"/><path d="M8 13l-3 6 7-2"/><path d="M3 21h8"/></svg>蛍光</button>
   <button class="tb" id="t_shape" data-k="shape" onclick="setTool('shape')"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="9" r="6"/><rect x="11" y="11" width="10" height="10"/></svg>図形</button>
   <button class="tb" id="t_text" data-k="text" onclick="setTool('text')"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6h14M12 6v14M9 20h6"/></svg>文字</button>
+  <button class="tb" id="t_pencil" data-k="pencil" onclick="setTool('pencil')"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-4 10-10 3 3-10 10z"/><path d="M4 20h3" stroke-dasharray="1 2"/></svg>えんぴつ</button>
+  <button class="tb" id="t_fountain" data-k="fountain" onclick="setTool('fountain')"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l3 6h-6z"/><path d="M9 9h6v3H9z"/><path d="M12 12v8" stroke-width="2.4"/></svg>万年筆</button>
+  <button class="tb" id="t_tape" data-k="tape" onclick="setTool('tape')"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1v8l-2 1-2-1-2 1-2-1-2 1-2-1-2 1-2-1z" fill="currentColor" fill-opacity=".35"/></svg>テープ</button>
+  <button class="tb" id="t_sticker" data-k="sticker" onclick="setTool('sticker')"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6-5.3-3-5.3 3 1.2-6L3.4 9.3l6-.7z"/></svg>ステッカー</button>
+  <button class="tb" id="t_link" data-k="link" onclick="setTool('link')"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>リンク</button>
   <button class="tb" id="t_eraser" data-k="eraser" onclick="setTool('eraser')"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15l9-10 6 5-8 10H9z"/><path d="M10 10l6 5M4 20h17"/></svg>消しゴム</button>
   <button class="tb" id="t_lasso" data-k="lasso" onclick="setTool('lasso')"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="9" rx="9" ry="6" stroke-dasharray="3 2.5"/><path d="M8 14c-2 3 0 6 4 6"/></svg>選択</button>
   <label class="tb" data-k="image"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="1"/><path d="M3 16l5-5 4 4 3-3 6 5"/><circle cx="15.5" cy="9.5" r="1.3"/></svg>画像<input type="file" id="imgFile" accept="image/*" style="display:none"></label>
@@ -347,8 +365,8 @@ window.onerror = function (msg, src, line) {
 <!-- PDFの部品は、このサイト自身に置いたものを読む（外部のサーバーに頼らないため）。古いSafari（iOS 12など）でも動く legacy ビルド -->
 <script src="lib/pdfjs/pdf.min.js"></script>
 <script src="lib/pdf-lib/pdf-lib.min.js"></script>
-<script src="lib/goodnotes-import.js?v=53"></script>
-<script src="lib/goodnotes-export.js?v=53"></script>
+<script src="lib/goodnotes-import.js?v=54"></script>
+<script src="lib/goodnotes-export.js?v=54"></script>
 <script>
 if (typeof pdfjsLib === 'undefined') throw new Error('PDF.jsを読み込めませんでした。通信を確認してください');
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdfjs/pdf.worker.min.js';
@@ -358,7 +376,7 @@ var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
 var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
-var APP_VERSION = '53';
+var APP_VERSION = '54';
 var PDFJS_BASE = window.location.href.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + 'lib/pdfjs/'; // 完全なアドレスにする（PDFの部品は別の場所で動くため）
 // PDFを開く。フォントが埋め込まれていないPDF（日本語の小さな文字など）も表示できるように、
 // 文字コード表（CMap）と標準フォントの置き場所を渡す
@@ -405,7 +423,7 @@ function paintPattern(ctx, it, W, H) { // 画面・サムネイル用
   ctx.restore();
 }
 var COVERS = ['#888888', '#e02020', '#f08a00', '#e0c000', '#1a9e3a', '#2060e0', '#8a2be2', '#ff69b4'];
-var TOOLS = [['pen', 'ペン'], ['hl', '蛍光ペン'], ['shape', '図形'], ['text', '文字'], ['eraser', '消しゴム'], ['lasso', '選択（なげなわ）'], ['image', '画像'], ['undo', '戻す・やり直す']];
+var TOOLS = [['pen', 'ペン'], ['hl', '蛍光ペン'], ['shape', '図形'], ['text', '文字'], ['pencil', 'えんぴつ'], ['fountain', '万年筆'], ['tape', 'テープ'], ['sticker', 'ステッカー'], ['link', 'リンク'], ['eraser', '消しゴム'], ['lasso', '選択（なげなわ）'], ['image', '画像'], ['undo', '戻す・やり直す']];
 
 var docs = {};        // docId -> {id, name, bytes, pdf}
 var notebooks = [];   // [{id, name, items:[...]}]
@@ -446,9 +464,10 @@ function setMode(m) {
 }
 function setTool(t) {
   tool = t;
-  ['pen', 'hl', 'shape', 'text', 'eraser', 'lasso'].forEach(function (k) {
+  ['pen', 'hl', 'shape', 'text', 'pencil', 'fountain', 'tape', 'sticker', 'link', 'eraser', 'lasso'].forEach(function (k) {
     document.getElementById('t_' + k).className = 'tb' + ((k === t) ? ' on' : '');
   });
+  if (t === 'sticker') openSticker(); else closeSticker();
   // 選んだ道具に関係する設定だけを下の段に出す
   [].forEach.call(document.querySelectorAll('#opts .og'), function (el) {
     el.style.display = (el.getAttribute('data-for').split(' ').indexOf(t) >= 0) ? '' : 'none';
@@ -1278,7 +1297,7 @@ stage.addEventListener('mousedown', closeMenu);
 // 1ページずつ表示のとき、読み出しモードで左右スワイプするとページが変わる
 var swipe = null;
 stage.addEventListener('touchstart', function (e) {
-  swipe = (prefs.view === 'single' && mode === 'read' && zoom <= 1 && e.touches.length === 1 && !fromEdge(e.touches[0])) ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+  swipe = (prefs.view === 'single' && !laserOn && mode === 'read' && zoom <= 1 && e.touches.length === 1 && !fromEdge(e.touches[0])) ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
 }, { passive: true });
 stage.addEventListener('touchend', function (e) {
   if (!swipe || e.changedTouches.length !== 1) return;
@@ -1926,6 +1945,100 @@ function pgToNotebook(copy) {
 // ---------- 描画の共通処理 ----------
 // 線 {type:'pen', color, w, alpha, pts} / 文字 {type:'text', color, size, x, y, text} / 画像 {type:'image', imgId, rot, x, y, wW, hW}
 // 座標・太さは表示幅に対する割合で持つ（拡大縮小や書き出しに対応）
+// ---------- レーザーポインタ・拡大窓・ステッカー・リンク・ホワイトボード ----------
+var laserOn = false, magOn = false, stickerChoice = '⭐';
+var STICKERS = ['⭐', '❤️', '✅', '❗', '📌', '🌸', '☀️', '👍', '🎉', '📝', '💡', '🔥', '😊', '🎵'];
+function toggleLaser() {
+  laserOn = !laserOn;
+  document.getElementById('bLaser').textContent = laserOn ? 'レーザーポインタを止める' : 'レーザーポインタ（保存されない赤い点）';
+  document.getElementById('laser').style.display = 'none';
+  showHint(laserOn ? '指で触れた場所に赤い点が出ます（書いたり消したりはできません）' : 'レーザーを止めました', 2500);
+}
+function laserShow(e) { laserMoveTo(e); }
+function laserMoveTo(e) {
+  var t = e.touches[0], el = document.getElementById('laser');
+  if (!t) return;
+  el.style.display = 'block'; el.style.left = t.clientX + 'px'; el.style.top = t.clientY + 'px';
+}
+function toggleMag() {
+  magOn = !magOn;
+  document.getElementById('mag').style.display = magOn ? 'block' : 'none';
+  document.getElementById('bMag').textContent = magOn ? '拡大窓を閉じる' : '拡大窓（書いている場所を2.5倍で見る）';
+}
+// 書いている場所のまわりを2.5倍で見せる（書くのは、いつもどおりページの上です）
+function magAt(p) {
+  if (!magOn || mode !== 'edit' || !pages[cur] || !pages[cur].draw.width) return;
+  var pg = pages[cur], c = document.getElementById('magc'), x = c.getContext('2d'), k = pg.draw.width / pg.w, half = 48;
+  var cx = p[0] * pg.w, cy = p[1] * pg.h, sx = (cx - half) * k, sy = (cy - half) * k, sw = 2 * half * k;
+  x.fillStyle = '#fff'; x.fillRect(0, 0, 240, 240);
+  x.drawImage(pg.base, sx, sy, sw, sw, 0, 0, 240, 240);
+  x.drawImage(pg.draw, sx, sy, sw, sw, 0, 0, 240, 240);
+  x.strokeStyle = 'rgba(255,0,0,.8)'; x.lineWidth = 1;
+  x.beginPath(); x.moveTo(120, 108); x.lineTo(120, 132); x.moveTo(108, 120); x.lineTo(132, 120); x.stroke();
+}
+// リンク先を聞く：ページ番号か、Webページのアドレス
+function askLink() {
+  var v = prompt('リンク先：ページ番号（例：3）か、Webページのアドレス（https://…）', '');
+  if (v === null) return null;
+  v = v.trim();
+  if (/^https?:\/\//i.test(v)) return { url: v.slice(0, 300) };
+  var n = parseInt(v, 10);
+  if (n >= 1 && n <= items.length) return { page: n - 1 };
+  alert('ページ番号（1〜' + items.length + '）か、https:// で始まるアドレスを入れてください');
+  return null;
+}
+function linkLabel(t) { return t.url ? '→ ' + t.url.replace(/^https?:\/\//i, '').slice(0, 24) : '→ ' + (t.page + 1) + 'ページ'; }
+// 読むモードで、リンクの枠を押すと、そのページかWebページへ移動する
+stage.addEventListener('click', function (e) {
+  if (mode !== 'read') return;
+  var i = pageIndexOf(e.target);
+  if (i < 0 || !pages[i]) return;
+  var r = pages[i].draw.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  var fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height, list = strokes[items[i].id] || [], k, s;
+  for (k = list.length - 1; k >= 0; k--) {
+    s = list[k];
+    if (s.type !== 'link' || !s.target) continue;
+    if (fx >= s.x && fx <= s.x + s.wW && fy >= s.y && fy <= s.y + s.hW * r.width / r.height) {
+      if (s.target.url) window.open(s.target.url, '_blank');
+      else if (s.target.page < items.length) scrollToPage(s.target.page);
+      return;
+    }
+  }
+});
+// ステッカーの一覧（ステッカーの道具を選ぶと開く）
+function openSticker() {
+  document.getElementById('stkBody').innerHTML = STICKERS.map(function (s) { return '<button onclick="pickSticker(this.textContent)">' + s + '</button>'; }).join('');
+  document.getElementById('stk').style.display = 'block';
+}
+function closeSticker() { document.getElementById('stk').style.display = 'none'; }
+function pickSticker(s) { stickerChoice = s; closeSticker(); showHint('ページを押すと「' + s + '」を置きます', 1800); }
+// 縦に長い白紙（ホワイトボード）：いつもの白紙の3倍の高さ
+function addBoard() {
+  var at = items.length ? cur + 1 : 0, d = blankDims(notebooks[active]), pa = paperOf(notebooks[active]);
+  items.splice(at, 0, { id: newId('b'), blank: true, pw: d[0], ph: d[1] * 3, bg: pa.bg, pat: safePat(pa.pat) });
+  scheduleSave(); rebuild(); scrollToPage(at);
+}
+
+// えんぴつ（粒のある線）と万年筆（速く動かすと細く、ゆっくりだと太い線）
+function paintKind(ctx, s, W, H) {
+  var n = s.pts.length, k, a, b, f = 1, prevF = 1;
+  ctx.strokeStyle = inkColor(s.color); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  if (n === 1) { ctx.lineWidth = s.w * W; ctx.beginPath(); ctx.moveTo(s.pts[0][0] * W, s.pts[0][1] * H); ctx.lineTo(s.pts[0][0] * W, s.pts[0][1] * H); ctx.stroke(); return; }
+  for (k = 1; k < n; k++) {
+    a = s.pts[k - 1]; b = s.pts[k];
+    if (s.kind === 'fountain') {
+      f = Math.max(0.45, Math.min(1.5, 1.5 - Math.hypot((b[0] - a[0]) * W, (b[1] - a[1]) * H) / W * 60)); // 紙の幅に対する動き
+      f = (prevF + f) / 2; prevF = f;
+      ctx.lineWidth = s.w * W * f; ctx.globalAlpha = 1;
+    } else { // えんぴつ：区間ごとに濃さを変えて、粒のあるように見せる
+      ctx.lineWidth = s.w * W * 0.8;
+      ctx.globalAlpha = 0.4 + 0.5 * Math.abs(Math.sin(k * 12.9898) * 43758.5453 % 1);
+    }
+    ctx.beginPath(); ctx.moveTo(a[0] * W, a[1] * H); ctx.lineTo(b[0] * W, b[1] * H); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
 function paintItem(ctx, s, W, H) {
   ctx.globalAlpha = s.alpha || 1;
   if (s.type === 'image') {
@@ -1942,11 +2055,26 @@ function paintItem(ctx, s, W, H) {
         ctx.restore();
       }
     }
+  } else if (s.type === 'tape') { // マスキングテープ：半透明の帯。両端はぎざぎざ
+    var tx = s.x * W, ty = s.y * H, tw = s.wW * W, th = s.hW * W, nt = Math.max(2, Math.round(tw / 10)), j;
+    ctx.fillStyle = inkColor(s.color);
+    ctx.beginPath(); ctx.moveTo(tx, ty + 3);
+    for (j = 1; j <= nt; j++) ctx.lineTo(tx + tw * j / nt, ty + (j % 2 ? 0 : 3));
+    for (j = nt; j >= 0; j--) ctx.lineTo(tx + tw * j / nt, ty + th - (j % 2 ? 0 : 3));
+    ctx.closePath(); ctx.fill();
+  } else if (s.type === 'link') { // リンク：点線の枠（読むモードで押すと移動します）
+    var lx = s.x * W, ly = s.y * H, lw = s.wW * W, lh = s.hW * W;
+    ctx.strokeStyle = '#2060e0'; ctx.lineWidth = Math.max(1.5, W * 0.003);
+    ctx.setLineDash([6, 4]); ctx.strokeRect(lx, ly, lw, lh); ctx.setLineDash([]);
+    ctx.fillStyle = '#2060e0'; ctx.textBaseline = 'top'; ctx.font = Math.max(10, W * 0.02) + 'px sans-serif';
+    ctx.fillText(s.label || 'リンク', lx + 4, ly + 3);
   } else if (s.type === 'text') {
     ctx.font = (s.size * W) + 'px sans-serif';
     ctx.fillStyle = inkColor(s.color); ctx.textBaseline = 'top';
     var lines = s.text.split('\n');
     for (var i = 0; i < lines.length; i++) ctx.fillText(lines[i], s.x * W, s.y * H + i * s.size * W * 1.25);
+  } else if (s.kind === 'pencil' || s.kind === 'fountain') {
+    paintKind(ctx, s, W, H);
   } else {
     ctx.strokeStyle = inkColor(s.color); ctx.lineWidth = s.w * W;
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -1995,7 +2123,7 @@ function textBox(s) {
 }
 function itemBox(s) {
   if (s.type === 'text') return textBox(s);
-  if (s.type === 'image') return { x: s.x * displayW, y: s.y * displayH, w: s.wW * displayW, h: s.hW * displayW };
+  if (s.type === 'image' || s.type === 'tape' || s.type === 'link') return { x: s.x * displayW, y: s.y * displayH, w: s.wW * displayW, h: s.hW * displayW };
   var m = s.w * displayW / 2, x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
   s.pts.forEach(function (q) {
     var x = q[0] * displayW, y = q[1] * displayH;
@@ -2403,6 +2531,7 @@ function cancelGesture() {
   redrawStrokes();
 }
 stage.addEventListener('touchstart', function (e) {
+  if (laserOn) { laserShow(e); e.preventDefault(); return; }
   if (mode !== 'edit' || tool === 'text') return;
   var t = e.changedTouches[0];
   if (activeId === null && e.touches.length === 1 && fromEdge(t)) return; // 左端からのスワイプはサイドバー用
@@ -2418,6 +2547,12 @@ stage.addEventListener('touchstart', function (e) {
   activeId = t.identifier;
   activate(i);
   var p = pos(t), px = p[0] * displayW, py = p[1] * displayH;
+  magAt(p);
+  if (tool === 'sticker') { // ステッカー：押したところに、選んだ絵文字を文字として置く
+    snapshot();
+    curStrokes().push({ type: 'text', color: '#000000', size: 0.1, x: p[0] - 0.05, y: p[1] - 0.05, text: stickerChoice });
+    redrawStrokes(); scheduleSave(); return;
+  }
   if (tool === 'lasso') {
     if (cropping) { cropping.start = [px, py]; cropping.rect = null; return; }
     var b = selBox(), hr = handleRect();
@@ -2438,18 +2573,25 @@ stage.addEventListener('touchstart', function (e) {
     current = { type: 'pen', color: (items[i].blank && items[i].bg) || '#ffffff', w: Math.max(8, widthPx * 2.5) * 2 / displayW, alpha: 1, pts: [p] };
     redrawStrokes(); return;
   }
+  if (tool === 'tape' || tool === 'link') { // テープ・リンク：ドラッグで場所と大きさを決める
+    current = { type: tool, color: color, alpha: tool === 'tape' ? 0.45 : 1, x: p[0], y: p[1], wW: 0, hW: 0, start: [px, py] };
+    redrawStrokes(); return;
+  }
   var pr0 = hl ? null : touchPr(t);
   if (pr0 !== null) p.push(pr0);
   current = { type: 'pen', color: hl ? hlColor : color, w: (hl ? widthPx * 4 : widthPx) / displayW, alpha: hl ? 0.35 : 1, pts: [p] };
+  if (tool === 'pencil' || tool === 'fountain') current.kind = tool; // えんぴつ・万年筆
   if (tool === 'shape' && shapeKind !== 'auto') current.start = [px, py]; // ドラッグで図形を作る
   redrawStrokes();
 }, { passive: false });
 stage.addEventListener('touchmove', function (e) {
+  if (laserOn) { laserMoveTo(e); return; }
   if (activeId === null) return;
   var t = findTouch(e.touches, activeId);
   if (!t) return;
   e.preventDefault();
   var p = pos(t);
+  magAt(p);
   if (tool === 'lasso') {
     if (cropping && cropping.start) {
       var ib = itemBox(cropping.item), sx = cropping.start[0], sy = cropping.start[1], qx = p[0] * displayW, qy = p[1] * displayH;
@@ -2470,6 +2612,12 @@ stage.addEventListener('touchmove', function (e) {
   }
   if (tool === 'eraser' && eraseMode !== 'tape') { eraseAt(p); return; }
   if (!current || current.snapped) return;
+  if (current.type === 'tape' || current.type === 'link') { // テープ・リンクの大きさを、ドラッグに合わせる（割合の単位はほかの画像と同じ）
+    var sx = current.start[0] / displayW, sy = current.start[1] / displayH;
+    current.x = Math.min(sx, p[0]); current.y = Math.min(sy, p[1]);
+    current.wW = Math.abs(p[0] - sx); current.hW = Math.abs(p[1] - sy) * displayH / displayW;
+    redrawStrokes(); return;
+  }
   if (!current.start) { // 指が止まっているか見る（6px以上動いたら、止まった時間を数え直す）
     var hx = p[0] * displayW, hy = p[1] * displayH;
     if (!current.anchor || Math.hypot(hx - current.anchor[0], hy - current.anchor[1]) > 10) { current.anchor = [hx, hy]; armHold(); }
@@ -2480,6 +2628,7 @@ stage.addEventListener('touchmove', function (e) {
   }
   if (current.pts[0].length > 2) { var prv = current.pts[current.pts.length - 1], prn = touchPr(t); p.push(prn === null ? prv[2] : Math.round((prv[2] * 0.6 + prn * 0.4) * 1000) / 1000); } // 急な変化をならす
   current.pts.push(p);
+  if (current.kind) { redrawStrokes(); return; } // えんぴつ・万年筆は、線の太さを毎回描き直す
   if (current.alpha < 1) { redrawStrokes(); return; }
   var a = current.pts[current.pts.length - 2];
   dctx.strokeStyle = prefs.pdark ? (paintDark = true, inkColor(current.color)) : current.color; paintDark = false;
@@ -2488,6 +2637,7 @@ stage.addEventListener('touchmove', function (e) {
   dctx.beginPath(); dctx.moveTo(a[0] * displayW, a[1] * displayH); dctx.lineTo(p[0] * displayW, p[1] * displayH); dctx.stroke();
 }, { passive: false });
 function endTouch(e) {
+  if (laserOn) { if (!e.touches.length) document.getElementById('laser').style.display = 'none'; return; }
   if (activeId === null || !findTouch(e.changedTouches, activeId)) return;
   activeId = null;
   if (tool === 'lasso') {
@@ -2498,6 +2648,17 @@ function endTouch(e) {
     return;
   }
   if (eraseSnap) { eraseSnap = false; scheduleSave(); }
+  if (current && (current.type === 'tape' || current.type === 'link')) { // テープ・リンクを置く
+    var tl = current; current = null; delete tl.start;
+    if (tl.wW * displayW < 8 || tl.hW * displayW < 8) { redrawStrokes(); return; } // ちょっと触っただけなら何もしない
+    if (tl.type === 'link') {
+      var tgt = askLink();
+      if (!tgt) { redrawStrokes(); return; }
+      tl.target = tgt; tl.label = linkLabel(tgt);
+    }
+    snapshot(); curStrokes().push(tl);
+    redrawStrokes(); scheduleSave(); return;
+  }
   if (current) {
     clearTimeout(holdTimer);
     var isShape = !!current.start;
@@ -2957,8 +3118,19 @@ document.getElementById('bkFile').addEventListener('change', async function (e) 
       n.id = newId('r');
       strokes[n.id] = clone((data.strokes || {})[old] || []).filter(function (x) {
         if (!x || typeof x !== 'object') return false;
-        if (x.type === 'pen') { x.color = safeColor(x.color, '#000000'); return Array.isArray(x.pts) && x.pts.length > 0; }
+        if (x.type === 'pen') { x.color = safeColor(x.color, '#000000'); if (x.kind !== 'pencil' && x.kind !== 'fountain') delete x.kind; return Array.isArray(x.pts) && x.pts.length > 0; }
         if (x.type === 'text') { x.color = safeColor(x.color, '#000000'); x.text = String(x.text); return true; }
+        if (x.type === 'tape' || x.type === 'link') { // テープ・リンクは数値と、リンク先（ページ番号かhttpsのアドレス）を確かめる
+          var fin = function (v) { return typeof v === 'number' && isFinite(v); };
+          if (!fin(x.x) || !fin(x.y) || !fin(x.wW) || !fin(x.hW) || !(x.wW > 0) || !(x.hW > 0)) return false;
+          x.color = safeColor(x.color, '#ffff00');
+          if (x.type === 'tape') { x.alpha = 0.45; return true; }
+          var tg = x.target || {};
+          if (tg.url !== undefined) { if (!/^https?:\/\//i.test(String(tg.url))) return false; x.target = { url: String(tg.url).slice(0, 300) }; }
+          else if (fin(tg.page) && tg.page >= 0) x.target = { page: Math.floor(tg.page) };
+          else return false;
+          x.label = String(x.label || '').slice(0, 40); return true;
+        }
         if (x.type !== 'image') return false;
         if (!imgMap[x.imgId]) return false;
         x.imgId = imgMap[x.imgId]; return true;
