@@ -68,17 +68,9 @@ body.dark #side{background:rgba(42,42,42,.97);color:#eee}
 .scell button,.orow button{font-size:11px;padding:2px 6px;background:#fff;margin-top:2px}
 .orow{text-align:left;padding:7px 4px 7px 0;border-bottom:1px solid rgba(128,128,128,.3);font-size:13px;line-height:1.3;word-break:break-all}
 .orow.cur{background:#dbe8ff;color:#000}
-.orow .tg{display:inline-block;width:18px;text-align:center}
 .orow .pn{opacity:.6;font-size:11px}
-.orow.l1{font-weight:bold}
+.orow.pdf{opacity:.85;font-size:12px}
 #oadd{margin:6px 4px;font-size:12px;padding:6px 4px;background:#fff;width:160px;white-space:normal}
-#pform{display:none;position:fixed;z-index:30;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.45)}
-#pfbox{position:absolute;top:70px;left:50%;width:300px;margin-left:-166px;background:#f4f4f4;color:#222;border-radius:10px;padding:14px 16px;font-size:14px;-webkit-user-select:text;user-select:text}
-#pfbox h3{margin:0 0 10px;font-size:16px}
-#pfbox input,#pfbox select{width:100%;box-sizing:border-box;font-size:16px;padding:6px;margin-top:3px}
-#pfbox .frow{margin-bottom:12px}
-#pfbox button{font-size:15px;padding:8px 16px;margin-right:8px;background:#fff}
-.scell canvas{width:104px;background:#fff;box-shadow:0 0 3px rgba(0,0,0,.4);display:block;margin:0 auto 2px}
 #hint{display:none;position:fixed;z-index:17;left:50%;bottom:70px;-webkit-transform:translateX(-50%);transform:translateX(-50%);background:rgba(20,20,20,.85);color:#fff;font-size:15px;padding:10px 18px;border-radius:22px;pointer-events:none;white-space:nowrap}
 /* メニュー */
 #menu{display:none;position:fixed;top:48px;left:6px;width:270px;max-height:calc(100% - 56px);overflow-y:auto;-webkit-overflow-scrolling:touch;background:#fff;border-radius:10px;box-shadow:0 2px 14px rgba(0,0,0,.5);z-index:40}
@@ -160,7 +152,7 @@ body.dark .cell.sel{background:#34507a}
   <button class="mi" onclick="closeMenu();addBlank()">白紙ページを追加</button>
   <button class="mi" onclick="closeMenu();addBlank('grid')">方眼紙ページを追加</button>
   <button class="mi" onclick="closeMenu();toggleSide()">ページ一覧・目次（サイドバー）</button>
-  <button class="mi" onclick="closeMenu();openPageForm(cur)">このページの名前・見出し</button>
+  <button class="mi" onclick="closeMenu();nameThisPage(cur)">このページを目次に追加（名前を付ける）</button>
   <button class="mi" onclick="addNotebook()">新しいノートを作る</button>
   <button class="mi" onclick="closeMenu();togglePanel()">ページ一覧・整理</button>
   <button class="mi" id="bView" onclick="closeMenu();toggleView()">表示：縦スクロール</button>
@@ -222,14 +214,6 @@ body.dark .cell.sel{background:#34507a}
   <div id="shead"><button onclick="toggleSide(false)">× 閉じる</button><button onclick="toggleSide(false);togglePanel()">整理</button>
     <div id="stabs"><button id="stPages" onclick="setSideTab('pages')">ページ</button><button id="stOutline" onclick="setSideTab('outline')">目次</button></div></div>
   <div id="slist"></div>
-</div>
-<div id="pform">
-  <div id="pfbox">
-    <h3 id="pfTitle">ページの名前と見出し</h3>
-    <div class="frow">ページの名前<br><input id="pfName" type="text" maxlength="60" placeholder="例：第1章 はじめに"></div>
-    <div class="frow">目次での扱い<br><select id="pfLvl"><option value="0">目次に入れない</option><option value="1">大見出し</option><option value="2">中見出し（大見出しの下）</option><option value="3">小見出し（中見出しの下）</option></select></div>
-    <button onclick="savePageForm()">保存</button><button onclick="closePageForm()">キャンセル</button>
-  </div>
 </div>
 <button class="fbtn" id="fPrev" aria-label="前のページ">◀</button>
 <button class="fbtn" id="fNext" aria-label="次のページ">▶</button>
@@ -298,8 +282,8 @@ window.onerror = function (msg, src, line) {
 <!-- PDFの部品は、このサイト自身に置いたものを読む（外部のサーバーに頼らないため）。古いSafari（iOS 12など）でも動く legacy ビルド -->
 <script src="lib/pdfjs/pdf.min.js"></script>
 <script src="lib/pdf-lib/pdf-lib.min.js"></script>
-<script src="lib/goodnotes-import.js?v=46"></script>
-<script src="lib/goodnotes-export.js?v=46"></script>
+<script src="lib/goodnotes-import.js?v=47"></script>
+<script src="lib/goodnotes-export.js?v=47"></script>
 <script>
 if (typeof pdfjsLib === 'undefined') throw new Error('PDF.jsを読み込めませんでした。通信を確認してください');
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdfjs/pdf.worker.min.js';
@@ -309,7 +293,7 @@ var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
 var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
-var APP_VERSION = '46';
+var APP_VERSION = '47';
 var PDFJS_BASE = window.location.href.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + 'lib/pdfjs/'; // 完全なアドレスにする（PDFの部品は別の場所で動くため）
 // PDFを開く。フォントが埋め込まれていないPDF（日本語の小さな文字など）も表示できるように、
 // 文字コード表（CMap）と標準フォントの置き場所を渡す
@@ -1354,8 +1338,6 @@ function placeSide() { // ツールバーを隠さないよう、ページの表
   el.style.top = r.top + 'px'; el.style.bottom = Math.max(0, window.innerHeight - r.bottom) + 'px';
 }
 function setSideTab(t) { prefs.sideTab = t; scheduleSave(); renderSide(); }
-function pageTitle(it, i) { return it.name ? it.name : 'ページ ' + (i + 1); }
-function hLevel(it) { var h = Number(it.h) || 0; return (h >= 1 && h <= 3) ? h : 0; }
 function renderSide() {
   if (!sideOpen()) return;
   var g = document.getElementById('slist'), TW = 104, outline = (prefs.sideTab === 'outline');
@@ -1365,32 +1347,58 @@ function renderSide() {
   if (outline) { renderOutline(g); return; }
   g.innerHTML = items.length ? items.map(function (it, i) {
     return '<div class="scell' + (i === cur ? ' cur' : '') + '" data-i="' + i + '"><canvas style="height:' + Math.round(TW * itemAr(it)) + 'px"></canvas>' +
-      '<div class="sn">' + (i + 1) + (it.name ? '. ' + esc(it.name) : '') + '</div><button data-edit="' + i + '">名前・見出し</button></div>';
+      '<div class="sn">' + (i + 1) + (it.name ? '. ' + esc(it.name) : '') + '</div></div>';
   }).join('') : '<div style="padding:10px">ページがありません</div>';
   markSide(true);
   fillThumbs(sideToken, true);
 }
-// 目次：見出しにしたページを、大・中・小の段に分けて木の形で並べる。▾ を押すと下の段をたためる
+// 目次（PDFのしおりと同じ考え方）：名前を付けたページが、ページ順に並ぶ。PDFにもともと入っている目次も一緒に出す
+var pdfOutline = {}; // docId → [{ title, page（0始まり）, lvl }]。読み取り中は 'loading'
+function loadPdfOutline(docId) {
+  if (pdfOutline[docId] || !docs[docId] || !docs[docId].pdf) return;
+  pdfOutline[docId] = 'loading';
+  var pdf = docs[docId].pdf, out = [];
+  function walk(list, lvl) { // 目次の木を上から順にたどり、それぞれの行き先のページ番号を調べる
+    return (list || []).reduce(function (pr, node) {
+      return pr.then(function () {
+        var d = node.dest;
+        return Promise.resolve(typeof d === 'string' ? pdf.getDestination(d) : d).then(function (dest) {
+          return (dest && dest[0] && typeof dest[0] === 'object') ? pdf.getPageIndex(dest[0]) : (dest && typeof dest[0] === 'number' ? dest[0] : null);
+        }).then(function (pi) {
+          if (pi !== null && out.length < 500) out.push({ title: String(node.title || '').replace(/\s+/g, ' ').trim().slice(0, 80), page: pi, lvl: Math.min(lvl, 3) });
+        }, function () {}).then(function () { return walk(node.items, lvl + 1); });
+      });
+    }, Promise.resolve());
+  }
+  pdf.getOutline().then(function (o) { return walk(o, 0); }).then(function () {
+    pdfOutline[docId] = out;
+    if (out.length && sideOpen() && prefs.sideTab === 'outline') renderSide();
+  }, function () { pdfOutline[docId] = []; });
+}
 function renderOutline(g) {
-  var html = '<button id="oadd" data-edit="' + cur + '" data-h="1">＋ 今のページを見出しに追加</button>', hide = 0, n = 0; // hide：この段より深い行は、たたまれていて出さない
+  var rows = [], where = {}; // where：PDFのページ → ノートの中の位置
   items.forEach(function (it, i) {
-    var h = hLevel(it);
-    if (!h) return;
-    n++;
-    if (hide && h > hide) return;
-    hide = 0;
-    var kids = false; // 次の見出しがこの段より深ければ、子がある
-    for (var k = i + 1; k < items.length; k++) { var hk = hLevel(items[k]); if (hk) { kids = hk > h; break; } }
-    if (kids && it.fold) hide = h;
-    html += '<div class="orow l' + h + '" data-i="' + i + '" style="padding-left:' + ((h - 1) * 12 + 2) + 'px">' +
-      '<span class="tg"' + (kids ? ' data-fold="' + i + '"' : '') + '>' + (kids ? (it.fold ? '▸' : '▾') : '・') + '</span>' + esc(pageTitle(it, i)) +
-      ' <span class="pn">p.' + (i + 1) + '</span> <button data-edit="' + i + '">変更</button></div>';
+    if (!it.blank) { var k = it.docId + '_' + it.pageIndex; if (where[k] === undefined) where[k] = i; loadPdfOutline(it.docId); }
+    if (it.name) rows.push({ i: i, title: it.name, lvl: 0, mine: true });
   });
-  if (!n) html += '<div style="padding:8px 6px;text-align:left;line-height:1.5">まだ見出しがありません。ページに名前を付けて「大見出し」などを選ぶと、ここに並びます。</div>';
+  Object.keys(pdfOutline).forEach(function (docId) {
+    if (typeof pdfOutline[docId] === 'string') return;
+    pdfOutline[docId].forEach(function (o) {
+      var i = where[docId + '_' + o.page];
+      if (i !== undefined && !items[i].name) rows.push({ i: i, title: o.title, lvl: o.lvl, mine: false }); // 自分で名前を付けたページは、そちらを優先
+    });
+  });
+  rows.sort(function (a, b) { return a.i - b.i; });
+  var html = '<button id="oadd" data-add="1">＋ 今のページを目次に追加</button>';
+  rows.forEach(function (r) {
+    html += '<div class="orow' + (r.mine ? '' : ' pdf') + '" data-i="' + r.i + '" style="padding-left:' + (r.lvl * 10 + 6) + 'px">' + esc(r.title || ('ページ ' + (r.i + 1))) +
+      ' <span class="pn">p.' + (r.i + 1) + '</span>' + (r.mine ? ' <button data-edit="' + r.i + '">変更</button>' : '') + '</div>';
+  });
+  if (!rows.length) html += '<div style="padding:8px 6px;text-align:left;line-height:1.5">まだ何もありません。上のボタンで、今開いているページに名前を付けると、ここに並びます。</div>';
   g.innerHTML = html;
   markSide(true);
 }
-function markSide(scroll) { // 今のページに印を付ける（目次では、今のページか、その手前でいちばん近い見出し）
+function markSide(scroll) { // 今のページに印を付ける（目次では、今のページか、その手前でいちばん近い行）
   if (!sideOpen()) return;
   var box = document.getElementById('slist'), outline = (prefs.sideTab === 'outline');
   var cells = box.querySelectorAll(outline ? '.orow' : '.scell'), c = null, i;
@@ -1400,37 +1408,25 @@ function markSide(scroll) { // 今のページに印を付ける（目次では�
     if (on) c = cells[i];
   }
   if (c) c.className += ' cur';
-  if (outline) { var ob = document.getElementById('oadd'); if (ob) ob.setAttribute('data-edit', cur); }
   if (c && (scroll || c.offsetTop < box.scrollTop || c.offsetTop + c.offsetHeight > box.scrollTop + box.clientHeight)) box.scrollTop = c.offsetTop - box.clientHeight / 2 + c.offsetHeight / 2;
 }
 document.getElementById('slist').addEventListener('click', function (e) {
-  var ed = e.target.getAttribute('data-edit'), fd = e.target.getAttribute('data-fold');
-  if (ed !== null) { openPageForm(Number(ed), Number(e.target.getAttribute('data-h')) || 0); return; }
-  if (fd !== null) { var it = items[Number(fd)]; if (it.fold) delete it.fold; else it.fold = true; scheduleSave(); renderSide(); return; }
+  var ed = e.target.getAttribute('data-edit');
+  if (e.target.getAttribute('data-add')) { nameThisPage(cur); return; }
+  if (ed !== null) { nameThisPage(Number(ed)); return; }
   var cell = e.target.closest('.scell') || e.target.closest('.orow');
   if (cell) scrollToPage(Number(cell.getAttribute('data-i')));
 });
-// ページの名前と見出しを決める小さな画面。defLvl：まだ見出しでないページに、最初から選んでおく段
-var pformI = -1;
-function openPageForm(i, defLvl) {
+// ページに名前を付ける＝目次に入れる。名前を空にすると目次から外れる
+function nameThisPage(i) {
   var it = items[i];
   if (!it) { alert('ページがありません'); return; }
-  pformI = i;
-  document.getElementById('pfTitle').textContent = (i + 1) + 'ページ目の名前と見出し';
-  document.getElementById('pfName').value = it.name || '';
-  document.getElementById('pfLvl').value = String(hLevel(it) || defLvl || 0);
-  document.getElementById('pform').style.display = 'block';
-}
-function closePageForm() { document.getElementById('pform').style.display = 'none'; document.getElementById('pfName').blur(); pformI = -1; }
-function savePageForm() {
-  var it = items[pformI];
-  if (it) {
-    var name = document.getElementById('pfName').value.replace(/\s+/g, ' ').trim().slice(0, 60), h = Number(document.getElementById('pfLvl').value) || 0;
-    if (name) it.name = name; else delete it.name;
-    if (h) it.h = h; else { delete it.h; delete it.fold; }
-    scheduleSave();
-  }
-  closePageForm();
+  var v = prompt((i + 1) + 'ページ目の名前（目次に出ます。空にすると目次から外します）', it.name || '');
+  if (v === null) return;
+  v = v.replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (v) it.name = v; else delete it.name;
+  delete it.h; delete it.fold; // 以前の版の「見出しの段」は使わない
+  scheduleSave();
   renderSide();
   if (document.getElementById('panel').style.display === 'block') renderPanel();
 }
@@ -2520,7 +2516,6 @@ document.getElementById('bkFile').addEventListener('change', async function (e) 
       if (it.blank) n = { blank: true, pw: Number(it.pw) || BLANK_W, ph: Number(it.ph) || BLANK_H, bg: safeColor(it.bg, '#ffffff'), pat: safePat(it.pat) };
       else { if (!docMap[it.docId]) return; n = { docId: docMap[it.docId], pageIndex: Number(it.pageIndex) || 0, ar: Number(it.ar) || BLANK_H / BLANK_W }; }
       if (it.name) n.name = String(it.name).slice(0, 60);
-      if (hLevel(it)) { n.h = hLevel(it); if (it.fold) n.fold = true; }
       n.id = newId('r');
       strokes[n.id] = clone((data.strokes || {})[old] || []).filter(function (x) {
         if (!x || typeof x !== 'object') return false;
