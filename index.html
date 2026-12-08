@@ -64,6 +64,8 @@ body.dark #side{background:rgba(42,42,42,.97);color:#eee}
 #slist{position:absolute;top:76px;left:0;right:0;bottom:0;overflow:auto;-webkit-overflow-scrolling:touch;text-align:center}
 .scell{margin:6px auto 4px;padding:4px 0 2px;width:116px;border:3px solid transparent;border-radius:6px}
 .scell.cur{border-color:#2060e0;background:#dbe8ff;color:#000}
+.scell.in{background:rgba(128,128,128,.12)}
+.scell.in.cur{background:#dbe8ff}
 .scell .sn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 2px}
 .osec{text-align:left;padding:0 74px 0 4px;border-bottom:1px solid rgba(128,128,128,.35);font-size:13px;font-weight:bold;background:rgba(128,128,128,.16);white-space:nowrap;overflow:hidden;position:relative;height:36px;line-height:36px}
 .osec.none{font-weight:normal;opacity:.75;padding-right:4px}
@@ -77,6 +79,14 @@ body.dark #side{background:rgba(42,42,42,.97);color:#eee}
 .opg .ob,.opg .hd{line-height:42px}
 .hd{right:0;font-size:17px;opacity:.7}
 .osec .ob[data-ren]{right:48px}.osec .ob[data-del]{right:24px}.opg .ob{right:24px}
+.oend{padding:12px 6px;font-size:11px;opacity:.6;text-align:center;border-bottom:1px dashed rgba(128,128,128,.5)}
+.opg.sel,.scell.sel{background:#ffe9a8;color:#000}
+.scell.sel{border-color:#f0a000}
+#sacts{padding:4px 4px 6px;text-align:left;border-bottom:1px solid rgba(128,128,128,.4)}
+#sacts button{font-size:12px;padding:5px 6px;margin:2px 2px 0 0;background:#fff}
+#scount{font-size:12px;padding:2px 2px 4px}
+#shead #stSel.on{background:#f0a000;color:#fff}
+.obadge{position:absolute;right:2px;top:2px;background:#e02020;color:#fff;font-size:11px;line-height:16px;padding:0 5px;border-radius:8px}
 .dragging{opacity:.35}
 .dropT{box-shadow:inset 0 3px 0 #2060e0}.dropB{box-shadow:inset 0 -3px 0 #2060e0}.dropIn{background:#bcd3ff;color:#000}
 #oghost{position:fixed;z-index:40;pointer-events:none;opacity:.9;box-shadow:0 3px 10px rgba(0,0,0,.4);background:#fff;color:#000}
@@ -221,7 +231,7 @@ body.dark .cell.sel{background:#34507a}
 </div>
 <div id="hint"></div>
 <div id="side">
-  <div id="shead"><button onclick="toggleSide(false)">× 閉じる</button><button onclick="toggleSide(false);togglePanel()">整理</button>
+  <div id="shead"><button onclick="toggleSide(false)">× 閉じる</button><button onclick="toggleSide(false);togglePanel()">整理</button><button id="stSel" onclick="toggleSideSel()">選択</button>
     <div id="stabs"><button id="stPages" onclick="setSideTab('pages')">ページ</button><button id="stOutline" onclick="setSideTab('outline')">目次</button></div></div>
   <div id="slist"></div>
 </div>
@@ -292,8 +302,8 @@ window.onerror = function (msg, src, line) {
 <!-- PDFの部品は、このサイト自身に置いたものを読む（外部のサーバーに頼らないため）。古いSafari（iOS 12など）でも動く legacy ビルド -->
 <script src="lib/pdfjs/pdf.min.js"></script>
 <script src="lib/pdf-lib/pdf-lib.min.js"></script>
-<script src="lib/goodnotes-import.js?v=50"></script>
-<script src="lib/goodnotes-export.js?v=50"></script>
+<script src="lib/goodnotes-import.js?v=51"></script>
+<script src="lib/goodnotes-export.js?v=51"></script>
 <script>
 if (typeof pdfjsLib === 'undefined') throw new Error('PDF.jsを読み込めませんでした。通信を確認してください');
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdfjs/pdf.worker.min.js';
@@ -303,7 +313,7 @@ var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
 var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
-var APP_VERSION = '50';
+var APP_VERSION = '51';
 var PDFJS_BASE = window.location.href.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + 'lib/pdfjs/'; // 完全なアドレスにする（PDFの部品は別の場所で動くため）
 // PDFを開く。フォントが埋め込まれていないPDF（日本語の小さな文字など）も表示できるように、
 // 文字コード表（CMap）と標準フォントの置き場所を渡す
@@ -988,6 +998,7 @@ function eraseAnnAt(p, r) {
 function pageWidth() { return Math.min(stage.clientWidth - 20, 1200) * zoom; }
 function itemAr(it) { return it.blank ? (it.ph || BLANK_H) / (it.pw || BLANK_W) : (it.ar || BLANK_H / BLANK_W); }
 function rebuild() { // ページ要素を作り直す（追加・削除・並べ替えのあと）
+  fixSecs();
   pages.forEach(stopRender);
   col.innerHTML = '';
   pages = [];
@@ -1354,26 +1365,49 @@ function renderSide() {
   document.getElementById('stPages').className = outline ? '' : 'on';
   document.getElementById('stOutline').className = outline ? 'on' : '';
   sideToken++;
-  if (outline) { renderOutline(g); return; }
-  g.innerHTML = items.length ? items.map(function (it, i) {
-    return '<div class="scell' + (i === cur ? ' cur' : '') + '" data-i="' + i + '"><canvas style="height:' + Math.round(TW * itemAr(it)) + 'px"></canvas>' +
-      '<div class="sn">' + (i + 1) + (it.name ? '. ' + esc(it.name) : '') + '</div></div>';
-  }).join('') : '<div style="padding:10px">ページがありません</div>';
-  markSide(true);
-  fillThumbs(sideToken, true);
+  renderOutline(g, !outline); // 「ページ」は大きな絵、「目次」は小さな行。どちらも大の開け閉めと並べ替えができる
 }
-// 目次：大（フォルダのようなまとまり）と、その中のページの2段。
-// 大は「そのまとまりの最初のページ」に印（it.sec = { id, name, fold }）を付けて表す。ページの並び＝目次の並び。
-// 最初の大より前にあるページは「大に入っていないページ」。
-function buckets() { // ページの並びを、まとまりごとに分ける。[0] は大に入っていないページ
-  var bk = [{ sec: null, pages: [] }];
-  items.forEach(function (it) { if (it.sec) bk.push({ sec: it.sec, pages: [] }); bk[bk.length - 1].pages.push(it); });
-  return bk;
+// 目次：「大」（フォルダのようなまとまり）と、その中のページの2段。大に入っていないページは、大と同じ段にそのまま並ぶ。
+// ページが入っている大は it.sid、大の名前などはノートの secs[sid] = { name, fold } に持つ。ページの並び＝目次の並び。
+function secsOf() { var nb = notebooks[active]; if (!nb.secs || typeof nb.secs !== 'object') nb.secs = {}; return nb.secs; }
+function fixSecs() { // 並べ替えや削除のあと、大の中身が必ずひと続きになるように整える
+  if (active < 0 || !notebooks[active]) return;
+  var secs = secsOf(), i, curSid = null;
+  for (i = 0; i < items.length; i++) { // 以前の版（最初のページに印を付ける方式）のデータを直す
+    var it = items[i];
+    if (it.sec) { curSid = it.sec.id || newId('s'); secs[curSid] = { name: String(it.sec.name || ''), fold: !!it.sec.fold }; delete it.sec; it.sid = curSid; }
+    else if (curSid && !it.sid) it.sid = curSid;
+  }
+  // 「整理」の画面などで並びが変わり、同じ大のページが離ればなれになったら、いちばん長いひと続きだけを大に残す
+  var runs = {}, st = 0, seen = {};
+  for (i = 1; i <= items.length; i++) {
+    if (i < items.length && (items[i].sid || null) === (items[st].sid || null)) continue;
+    var sid = items[st].sid;
+    if (sid && !secs[sid]) { for (var q = st; q < i; q++) delete items[q].sid; }
+    else if (sid && (!runs[sid] || i - st > runs[sid][1] - runs[sid][0])) runs[sid] = [st, i];
+    st = i;
+  }
+  items.forEach(function (it, j) {
+    if (!it.sid) return;
+    var r = runs[it.sid];
+    if (!r || j < r[0] || j >= r[1]) delete it.sid; else seen[it.sid] = true;
+  });
+  Object.keys(secs).forEach(function (id) { if (!seen[id]) delete secs[id]; }); // 空になった大はなくす
 }
-function applyBuckets(bk) { // まとまりの形から、ページの並びと印を作り直す（空になった大はなくなる）
-  var curItem = items[cur], list = [];
-  bk.forEach(function (b) {
-    b.pages.forEach(function (it, k) { if (b.sec && k === 0) it.sec = b.sec; else delete it.sec; list.push(it); });
+function topList() { // いちばん上の段の並び：{ it }（大に入っていないページ）か { id, sec, pages }（大）
+  var secs = secsOf(), T = [];
+  items.forEach(function (it) {
+    var last = T[T.length - 1];
+    if (it.sid && secs[it.sid]) { if (last && last.id === it.sid) last.pages.push(it); else T.push({ id: it.sid, sec: secs[it.sid], pages: [it] }); }
+    else T.push({ it: it });
+  });
+  return T;
+}
+function applyTop(T) { // 並びを作り直して保存する
+  var curItem = items[cur], list = [], secs = secsOf();
+  T.forEach(function (n) {
+    if (n.it) { delete n.it.sid; list.push(n.it); }
+    else if (n.pages.length) { secs[n.id] = n.sec; n.pages.forEach(function (it) { it.sid = n.id; list.push(it); }); }
   });
   setItems(list);
   scheduleSave(); rebuild();
@@ -1381,78 +1415,104 @@ function applyBuckets(bk) { // まとまりの形から、ページの並びと�
   if (ni >= 0) scrollToPage(ni);
   if (document.getElementById('panel').style.display === 'block') renderPanel();
 }
-function passSecs(gone) { // ページを消す・よそへ移す前に：大の最初のページがなくなるなら、印を次のページへ渡す
-  for (var i = items.length - 1; i >= 0; i--) {
-    var it = items[i];
-    if (!gone[it.id] || !it.sec) continue;
-    var nx = items[i + 1];
-    if (nx && !nx.sec) nx.sec = it.sec; // 次のページが別の大の先頭、または無いときは、この大はなくなる（後ろから処理するので、連続して消えても順に渡る）
-    delete it.sec;
-  }
+function secName(n, k) { return n.sec.name ? n.sec.name : '大 ' + k; }
+function selBar() { // 選択モードのときに出すボタン
+  if (!sideSel) return '';
+  return '<div id="sacts"><div id="scount">' + selIdx().length + 'ページ選択中</div><button data-act="group">大にまとめる</button><button data-act="out">大から出す</button>' +
+    '<button data-act="del">削除</button><button data-act="none">選択解除</button></div>';
 }
-function secLabel(b, k) { return b.sec.name ? b.sec.name : '大 ' + k; }
-function renderOutline(g) {
-  var bk = buckets(), html = '<button id="oadd" data-add="1">＋ 今のページから「大」を作る</button>', n = 0;
-  bk.forEach(function (b, k) {
-    if (k === 0) { if (bk.length > 1) html += '<div class="osec none" data-b="0"><span class="ot">大に入っていないページ</span> <span class="pn">' + b.pages.length + '</span></div>'; }
-    else html += '<div class="osec" data-b="' + k + '"><span class="tg">' + (b.sec.fold ? '▸' : '▾') + '</span><span class="ot">' + esc(secLabel(b, k)) + '</span> <span class="pn">' + b.pages.length + '</span>' +
-      '<span class="ob" data-ren="' + k + '">✎</span><span class="ob" data-del="' + k + '">×</span><span class="hd" data-drag="s' + k + '">≡</span></div>';
-    b.pages.forEach(function (it) {
-      var i = n++;
-      if (k && b.sec.fold) return;
-      html += '<div class="opg' + (k ? ' in' : '') + '" data-i="' + i + '" data-b="' + k + '"><canvas data-ti="' + i + '" style="height:' + Math.round(30 * Math.min(1.6, itemAr(it))) + 'px"></canvas>' +
-        '<span class="ot">' + (i + 1) + (it.name ? '. ' + esc(it.name) : '') + '</span><span class="ob" data-edit="' + i + '">✎</span><span class="hd" data-drag="p' + i + '">≡</span></div>';
-    });
+function renderOutline(g, big) {
+  var T = topList(), html = selBar() + (sideSel ? '' : '<button id="oadd" data-add="1">＋ 今のページで「大」を作る</button>'), i = 0, k = 0;
+  function row(it, sid) {
+    var h = big ? ('<div class="scell' + (sid ? ' in' : '') + (sideSel && selPages[it.id] ? ' sel' : '') + '" data-i="' + i + '"' + (sid ? ' data-s="' + sid + '"' : '') + '><canvas data-ti="' + i + '" style="height:' + Math.round(104 * itemAr(it)) + 'px"></canvas>' +
+      '<div class="sn">' + (i + 1) + (it.name ? '. ' + esc(it.name) : '') + '</div></div>') : '<div class="opg' + (sid ? ' in' : '') + (sideSel && selPages[it.id] ? ' sel' : '') + '" data-i="' + i + '"' + (sid ? ' data-s="' + sid + '"' : '') + '><canvas data-ti="' + i + '" style="height:' + Math.round(30 * Math.min(1.6, itemAr(it))) + 'px"></canvas>' +
+      '<span class="ot">' + (i + 1) + (it.name ? '. ' + esc(it.name) : '') + '</span><span class="ob" data-edit="' + i + '">✎</span><span class="hd" data-drag="p' + i + '">≡</span></div>';
+    i++;
+    return h;
+  }
+  T.forEach(function (n) {
+    if (n.it) { html += row(n.it, null); return; }
+    k++;
+    html += '<div class="osec" data-s="' + n.id + '"><span class="tg">' + (n.sec.fold ? '▸' : '▾') + '</span><span class="ot">' + esc(secName(n, k)) + '</span> <span class="pn">' + n.pages.length + '</span>' +
+      '<span class="ob" data-ren="' + n.id + '">✎</span><span class="ob" data-del="' + n.id + '">×</span><span class="hd" data-drag="s' + n.id + '">≡</span></div>';
+    n.pages.forEach(function (it) { if (n.sec.fold) i++; else html += row(it, n.id); });
   });
-  if (bk.length === 1) html += '<div style="padding:8px 6px;text-align:left;line-height:1.5">「大」は、ページをまとめるフォルダのようなものです。上のボタンで、今のページから後ろをひとまとめにできます。≡ をつまんで動かすと、ページや大を並べ替えられます。</div>';
+  html += '<div class="oend">' + (items.length ? 'ここに落とすと、いちばん後ろ（大の外）' : 'ページがありません') + '</div>';
+  if (!k && !sideSel && !big) html += '<div style="padding:8px 6px;text-align:left;line-height:1.5">「大」は、ページをまとめるフォルダのようなものです。作った大には、ページを長押しでつまんで入れられます。</div>';
   g.innerHTML = html;
   markSide(true);
   fillThumbs(sideToken, true);
 }
-function newSecFromCur() {
-  if (!items.length) { alert('ページがありません'); return; }
-  var bk = buckets(), it = items[cur], k, at = -1;
-  for (k = 0; k < bk.length; k++) { at = bk[k].pages.indexOf(it); if (at >= 0) break; }
-  if (k > 0 && at === 0) { alert('このページは、すでに「' + secLabel(bk[k], k) + '」の最初のページです'); return; }
-  bk.splice(k + 1, 0, { sec: { id: newId('s'), name: '', fold: false }, pages: bk[k].pages.splice(at) }); // 今のページから後ろを、新しい大にする
-  applyBuckets(bk);
+function newSec(list) { // list のページ（並び順）を、新しい大にまとめる。場所は、最初の1枚があった所
+  if (!list.length) return;
+  var T = topList(), id = newId('s'), at = -1, k;
+  T.forEach(function (n, j) { // 取り出す
+    if (n.it) { if (list.indexOf(n.it) >= 0) { if (at < 0) at = j; n.gone = true; } }
+    else { var before = n.pages.length; n.pages = n.pages.filter(function (it) { return list.indexOf(it) < 0; }); if (n.pages.length < before && at < 0) at = j + (n.pages.length ? 1 : 0); }
+  });
+  var node = { id: id, sec: { name: '', fold: false }, pages: list };
+  T.splice(at < 0 ? T.length : at, 0, node);
+  applyTop(T.filter(function (n) { return !n.gone; }));
 }
-function renameSec(k) {
-  var bk = buckets(), b = bk[k];
-  if (!b || !b.sec) return;
-  var v = prompt('大の名前（空でもかまいません）', b.sec.name || '');
+function takeOut(list) { // list のページを大から出す（その大のすぐ後ろに置く）
+  var T = topList(), out = [];
+  T.forEach(function (n) {
+    out.push(n);
+    if (n.it) return;
+    var moved = n.pages.filter(function (it) { return list.indexOf(it) >= 0; });
+    n.pages = n.pages.filter(function (it) { return list.indexOf(it) < 0; });
+    moved.forEach(function (it) { out.push({ it: it }); });
+  });
+  applyTop(out);
+}
+function renameSec(id) {
+  var sec = secsOf()[id];
+  if (!sec) return;
+  var v = prompt('大の名前（空でもかまいません）', sec.name || '');
   if (v === null) return;
-  b.sec.name = v.replace(/\s+/g, ' ').trim().slice(0, 60);
+  sec.name = v.replace(/\s+/g, ' ').trim().slice(0, 60);
   scheduleSave(); renderSide();
 }
-function removeSec(k) {
-  var bk = buckets(), b = bk[k];
-  if (!b || !b.sec) return;
-  if (!confirm('「' + secLabel(b, k) + '」をなくしますか？\n中のページは消えません（1つ前のまとまりに入ります）。')) return;
-  bk[k - 1].pages = bk[k - 1].pages.concat(b.pages); bk.splice(k, 1);
-  applyBuckets(bk);
+function removeSec(id) {
+  if (!secsOf()[id]) return;
+  if (!confirm('この大をなくしますか？\n中のページは消えません（大の外に出ます）。')) return;
+  var T = topList(), out = [];
+  T.forEach(function (n) { if (n.id === id) n.pages.forEach(function (it) { out.push({ it: it }); }); else out.push(n); });
+  applyTop(out);
 }
-function toggleSec(k) { var b = buckets()[k]; if (b && b.sec) { b.sec.fold = !b.sec.fold; scheduleSave(); renderSide(); } }
-// ---- ≡ をつまんで動かす（ページ：別の大へ入れる・並べ替える。大：大ごと並べ替える）
+function toggleSec(id) { var sec = secsOf()[id]; if (sec) { sec.fold = !sec.fold; scheduleSave(); renderSide(); } }
+// ---- 選択モード：タップでページを選び、まとめて操作する。選んだページのどれかをつまむと、まとめて動く
+var sideSel = false;
+function toggleSideSel() { sideSel = !sideSel; selPages = {}; document.getElementById('stSel').className = sideSel ? 'on' : ''; renderSide(); }
+function selItems() { return items.filter(function (it) { return selPages[it.id]; }); }
+function sideAct(a) {
+  var list = selItems();
+  if (a === 'none') { selPages = {}; renderSide(); return; }
+  if (!list.length) { alert('先にページをタップして選んでください'); return; }
+  if (a === 'group') { selPages = {}; newSec(list); }
+  else if (a === 'out') { selPages = {}; takeOut(list); }
+  else if (a === 'del') pgDelete();
+}
+// ---- つまんで動かす（長押し、または ≡）。ページ：大に入れる・出す・並べ替える。大：大ごと並べ替える
 var odrag = null;
-function odropAt(y) { // 指の位置から、落とす先を決める
-  var rows = document.getElementById('slist').querySelectorAll('.osec,.opg,.scell'), best = null, i;
-  for (i = 0; i < rows.length; i++) { var r = rows[i].getBoundingClientRect(); if (y >= r.top && (y < r.bottom || i === rows.length - 1)) best = { el: rows[i], after: y > (r.top + r.bottom) / 2 }; }
-  if (!best && rows.length) best = { el: rows[0], after: false };
+function odropAt(y) { // 指の位置から、落とす先の行と、その行の中での位置（0〜1）を決める
+  var rows = document.getElementById('slist').querySelectorAll('.osec,.opg,.scell,.oend'), best = null, i;
+  for (i = 0; i < rows.length; i++) { var r = rows[i].getBoundingClientRect(); if (y >= r.top && (y < r.bottom || i === rows.length - 1)) best = { el: rows[i], f: Math.max(0, Math.min(1, (y - r.top) / Math.max(1, r.height))) }; }
+  if (!best && rows.length) best = { el: rows[0], f: 0 };
+  if (best) best.after = best.f > 0.5;
   return best;
 }
 function omark(t) {
   var old = document.getElementById('slist').querySelectorAll('.dropT,.dropB,.dropIn'), i;
   for (i = 0; i < old.length; i++) old[i].className = old[i].className.replace(/ drop(T|B|In)/g, '');
   if (!t) return;
-  var isSec = t.el.className.indexOf('osec') >= 0;
-  if (odrag.kind === 'p') t.el.className += isSec ? ' dropIn' : (t.after ? ' dropB' : ' dropT');
-  else { // 大を動かすとき：落とす先は「その行が属する大」の後ろ（いちばん上の大の上半分なら先頭）
-    var sec = isSec ? t.el : document.querySelector('#slist .osec[data-b="' + t.el.getAttribute('data-b') + '"]');
-    if (sec) sec.className += (isSec && !t.after && t.el.getAttribute('data-b') === '1') ? ' dropT' : ' dropB';
-  }
+  var c = t.el.className, isSec = c.indexOf('osec') >= 0;
+  if (c.indexOf('oend') >= 0) t.el.className += ' dropIn';
+  else if (odrag.kind === 'p') t.el.className += isSec ? (t.f < 0.3 ? ' dropT' : ' dropIn') : (t.after ? ' dropB' : ' dropT'); // 大の行：上の端なら大の手前、それ以外は大の中へ
+  else if (isSec || !t.el.getAttribute('data-s')) t.el.className += t.after ? ' dropB' : ' dropT';
+  else { var sec = document.querySelector('#slist .osec[data-s="' + t.el.getAttribute('data-s') + '"]'); if (sec) sec.className += ' dropB'; }
 }
-var olong = null, odragEndAt = 0, LONG_MS = 400; // 行を長押し（0.4秒）しても、つまんで動かせる
+var olong = null, odragEndAt = 0, LONG_MS = 400; // 行を長押し（0.4秒）すると、つまんで動かせる
 function odragStart(row, y) {
   var hd = row.querySelector('.hd'), d = hd ? hd.getAttribute('data-drag') : 'p' + row.getAttribute('data-i'); // 「ページ」の一覧の行は、そのページを動かす
   var r = row.getBoundingClientRect(), gh = row.cloneNode(true);
@@ -1460,7 +1520,12 @@ function odragStart(row, y) {
   var c0 = row.querySelector('canvas'), c1 = gh.querySelector('canvas'); // 小さな絵は写し直す（複製しただけでは中身が空になる）
   if (c0 && c1 && c0.width) { c1.width = c0.width; c1.height = c0.height; c1.getContext('2d').drawImage(c0, 0, 0); }
   document.body.appendChild(gh);
-  odrag = { kind: d.charAt(0), n: Number(d.slice(1)), gh: gh, dy: y - r.top, to: null };
+  odrag = { kind: d.charAt(0), n: d.slice(1), gh: gh, dy: y - r.top, to: null };
+  if (odrag.kind === 'p') { // 選択モードで、選んだページをつまんだら、選んだもの全部を動かす
+    var it = items[Number(odrag.n)];
+    odrag.list = (sideSel && selPages[it.id]) ? selItems() : [it];
+    if (odrag.list.length > 1) { var bd = document.createElement('span'); bd.className = 'obadge'; bd.textContent = odrag.list.length + '枚'; gh.appendChild(bd); }
+  }
   row.className += ' dragging';
 }
 function olongClear() { if (olong) { clearTimeout(olong.timer); olong = null; } }
@@ -1468,7 +1533,7 @@ document.getElementById('slist').addEventListener('touchstart', function (e) {
   olongClear();
   if (odrag || e.touches.length !== 1 || !e.target.closest) return;
   var row = e.target.closest('.osec,.opg,.scell'), t = e.touches[0];
-  if (!row || (!row.querySelector('.hd') && row.className.indexOf('scell') < 0)) return; // 「大に入っていないページ」の行などは動かせない
+  if (!row) return;
   if (e.target.getAttribute('data-drag')) { e.preventDefault(); odragStart(row, t.clientY); return; } // ≡ はすぐ動かせる
   if (e.target.className === 'ob') return; // ✎ × は押すだけ
   olong = { x: t.clientX, y: t.clientY, timer: setTimeout(function () { // 動かさずに押し続けたら、つまんだことにする
@@ -1493,24 +1558,41 @@ function odragEnd(e) {
   odragEndAt = Date.now(); // 指を離した直後のタップ扱い（大の開け閉めなど）を止める
   if (d.gh.parentNode) d.gh.parentNode.removeChild(d.gh);
   if (!t || e.type !== 'touchend') { renderSide(); return; }
-  var bk = buckets(), tb = Number(t.el.getAttribute('data-b')), isSec = t.el.className.indexOf('osec') >= 0, k;
+  var T = topList(), c = t.el.className, isSec = c.indexOf('osec') >= 0, isEnd = c.indexOf('oend') >= 0, tsid = t.el.getAttribute('data-s');
+  var ref = (isSec || isEnd) ? null : items[Number(t.el.getAttribute('data-i'))], j;
+  function nodeOf(id) { for (var q = 0; q < T.length; q++) if (T[q].id === id) return q; return -1; }
+  function looseAt(it) { for (var q = 0; q < T.length; q++) if (T[q].it === it) return q; return -1; }
   if (d.kind === 'p') {
-    var it = items[d.n];
-    if (!isSec && items[Number(t.el.getAttribute('data-i'))] === it) { renderSide(); return; }
-    for (k = 0; k < bk.length; k++) { var at = bk[k].pages.indexOf(it); if (at >= 0) bk[k].pages.splice(at, 1); }
-    if (isSec) bk[tb].pages.push(it); // 大の行に落とした：その大の最後に入れる
-    else { // ページの行に落とした：そのページの前か後ろ（同じ大の中）に入れる
-      var ref = items[Number(t.el.getAttribute('data-i'))], pos = -1;
-      for (k = 0; k < bk.length && pos < 0; k++) { pos = bk[k].pages.indexOf(ref); if (pos >= 0) bk[k].pages.splice(pos + (t.after ? 1 : 0), 0, it); }
+    var list = d.list;
+    if (ref && list.indexOf(ref) >= 0) { renderSide(); return; } // 自分自身の上に落とした
+    T = T.filter(function (n) { return !(n.it && list.indexOf(n.it) >= 0); }); // いったん取り出す
+    T.forEach(function (n) { if (n.pages) n.pages = n.pages.filter(function (it) { return list.indexOf(it) < 0; }); });
+    var loose = list.map(function (it) { return { it: it }; });
+    if (isEnd) T = T.concat(loose);
+    else if (isSec) {
+      j = nodeOf(tsid);
+      if (j < 0) T = T.concat(loose);
+      else if (t.f < 0.3) Array.prototype.splice.apply(T, [j, 0].concat(loose)); // 大の行の上の端：大の手前に、大の外のページとして置く
+      else T[j].pages = T[j].pages.concat(list);                                   // 大の行：その大の最後に入れる
+    } else if (ref.sid && nodeOf(ref.sid) >= 0) { // 大の中のページの前後：同じ大に入る
+      var pg = T[nodeOf(ref.sid)].pages;
+      Array.prototype.splice.apply(pg, [pg.indexOf(ref) + (t.after ? 1 : 0), 0].concat(list));
+    } else { // 大の外のページの前後
+      j = looseAt(ref);
+      Array.prototype.splice.apply(T, [(j < 0 ? T.length : j + (t.after ? 1 : 0)), 0].concat(loose));
     }
   } else {
-    var top = (isSec && !t.after && tb === 1); // いちばん上の大の上半分：先頭の大にする
-    if (tb === d.n && !top) { renderSide(); return; }
-    var mv = bk[d.n], target = bk[tb];
-    bk.splice(d.n, 1);
-    if (top) bk.splice(1, 0, mv); else bk.splice(bk.indexOf(target) + 1, 0, mv);
+    var from = nodeOf(d.n);
+    if (from < 0 || tsid === d.n) { renderSide(); return; }
+    var mv = T[from];
+    T.splice(from, 1);
+    if (isEnd) T.push(mv);
+    else if (isSec) { j = nodeOf(tsid); T.splice(j + (t.after ? 1 : 0), 0, mv); }
+    else if (ref.sid && nodeOf(ref.sid) >= 0) T.splice(nodeOf(ref.sid) + 1, 0, mv); // 別の大の中のページの上：その大の後ろ
+    else { j = looseAt(ref); T.splice((j < 0 ? T.length : j + (t.after ? 1 : 0)), 0, mv); }
   }
-  applyBuckets(bk);
+  if (d.list && d.list.length > 1) selPages = {};
+  applyTop(T);
 }
 document.getElementById('slist').addEventListener('touchend', odragEnd);
 document.getElementById('slist').addEventListener('touchcancel', odragEnd);
@@ -1529,15 +1611,25 @@ function markSide(scroll) { // 今のページに印を付ける
 document.getElementById('slist').addEventListener('click', function (e) {
   var t = e.target, ed = t.getAttribute('data-edit');
   if (Date.now() - odragEndAt < 500) return;
-  if (t.getAttribute('data-add')) { newSecFromCur(); return; }
+  if (t.getAttribute('data-act')) { sideAct(t.getAttribute('data-act')); return; }
+  if (t.getAttribute('data-add')) { if (items.length) newSec([items[cur]]); else alert('ページがありません'); return; }
   if (t.getAttribute('data-drag')) return;
-  if (t.getAttribute('data-ren')) { renameSec(Number(t.getAttribute('data-ren'))); return; }
-  if (t.getAttribute('data-del')) { removeSec(Number(t.getAttribute('data-del'))); return; }
+  if (t.getAttribute('data-ren')) { renameSec(t.getAttribute('data-ren')); return; }
+  if (t.getAttribute('data-del')) { removeSec(t.getAttribute('data-del')); return; }
   if (ed !== null) { nameThisPage(Number(ed)); return; }
   var sec = t.closest('.osec');
-  if (sec) { toggleSec(Number(sec.getAttribute('data-b'))); return; } // 大をタップ：中のページを出す・しまう
+  if (sec) { toggleSec(sec.getAttribute('data-s')); return; } // 大をタップ：中のページを出す・しまう
   var cell = t.closest('.scell') || t.closest('.opg');
-  if (cell) scrollToPage(Number(cell.getAttribute('data-i')));
+  if (!cell) return;
+  var i = Number(cell.getAttribute('data-i'));
+  if (sideSel) { // 選択モード：タップで選ぶ・外す
+    var it = items[i];
+    if (selPages[it.id]) delete selPages[it.id]; else selPages[it.id] = true;
+    cell.className = cell.className.replace(' sel', '') + (selPages[it.id] ? ' sel' : '');
+    var sc = document.getElementById('scount'); if (sc) sc.textContent = selIdx().length + 'ページ選択中';
+    return;
+  }
+  scrollToPage(i);
 });
 // ページに名前を付ける（付けなくてもよい）
 function nameThisPage(i) {
@@ -1620,7 +1712,6 @@ function pgMoveTo() { // 選択したページを指定した番号の位置へ�
 }
 function cloneItem(it) {
   var n = clone(it);
-  delete n.sec; // 大の印は写さない（同じ大が2つできないように）
   n.id = newId('c');
   strokes[n.id] = clone(strokes[it.id] || []);
   return n;
@@ -1636,7 +1727,6 @@ function pgDelete() {
   if (!idx.length) return;
   if (!confirm(idx.length + 'ページを削除しますか？書き込みも消えます。')) return;
   idx.forEach(function (i) { delete strokes[items[i].id]; delete hists[items[i].id]; });
-  passSecs(selPages);
   setItems(items.filter(function (it) { return !selPages[it.id]; }));
   selPages = {};
   cleanupDocs();
@@ -1652,8 +1742,7 @@ function pgToNotebook(copy) {
     picked.forEach(function (it) { notebooks[t].items.push(cloneItem(it)); });
   } else {
     if (t === active) { alert('今のノートとは別のノートを選んでください'); return; }
-    passSecs(selPages);
-    setItems(items.filter(function (it) { return !selPages[it.id]; }));
+      setItems(items.filter(function (it) { return !selPages[it.id]; }));
     picked.forEach(function (it) { notebooks[t].items.push(it); });
   }
   selPages = {};
@@ -2569,7 +2658,7 @@ async function exportBackup() {
     var imgs = {}, ik = Object.keys(imgIds);
     for (var i = 0; i < ik.length; i++) imgs[ik[i]] = await kvGet('img:' + ik[i]);
     var head = { format: 'nicenote', version: 1, app: APP_VERSION, exportedAt: new Date().toISOString(),
-      notebook: { name: nb.name, cover: nb.cover, paper: nb.paper, items: nb.items }, strokes: st, images: imgs, hide: {} };
+      notebook: { name: nb.name, cover: nb.cover, paper: nb.paper, items: nb.items, secs: nb.secs || {} }, strokes: st, images: imgs, hide: {} };
     Object.keys(docIds).forEach(function (id) { if (hide[id]) head.hide[id] = hide[id]; });
     var parts = [JSON.stringify(head).slice(0, -1), ',"docs":['];
     Object.keys(docIds).forEach(function (id, n) {
@@ -2634,14 +2723,19 @@ document.getElementById('bkFile').addEventListener('change', async function (e) 
       // 画像は、ファイルの中に入っている画像データだけを受け付ける（外部のアドレスは読みに行かない）
       if (typeof data.images[ik[i]] === 'string' && /^data:image\/(png|jpeg|gif|webp);base64,/.test(data.images[ik[i]])) imgMap[ik[i]] = await storeImage(data.images[ik[i]]);
     }
-    var newItems = [];
+    var newItems = [], secMap = {}, newSecs = {};
     data.notebook.items.forEach(function (it) {
       var old = it.id, n;
       // 必要な項目だけを、型を確かめて取り出す
       if (it.blank) n = { blank: true, pw: Number(it.pw) || BLANK_W, ph: Number(it.ph) || BLANK_H, bg: safeColor(it.bg, '#ffffff'), pat: safePat(it.pat) };
       else { if (!docMap[it.docId]) return; n = { docId: docMap[it.docId], pageIndex: Number(it.pageIndex) || 0, ar: Number(it.ar) || BLANK_H / BLANK_W }; }
       if (it.name) n.name = String(it.name).slice(0, 60);
-      if (it.sec && typeof it.sec === 'object') n.sec = { id: newId('s'), name: String(it.sec.name || '').slice(0, 60), fold: !!it.sec.fold };
+      if (it.sec && typeof it.sec === 'object') n.sec = { id: newId('s'), name: String(it.sec.name || '').slice(0, 60), fold: !!it.sec.fold }; // 以前の版の形（読み込み後に直す）
+      var os = (data.notebook.secs && typeof data.notebook.secs === 'object') ? data.notebook.secs[it.sid] : null;
+      if (typeof it.sid === 'string' && os && typeof os === 'object') { // 大：IDを付け直して引き継ぐ
+        if (!secMap[it.sid]) { secMap[it.sid] = newId('s'); newSecs[secMap[it.sid]] = { name: String(os.name || '').slice(0, 60), fold: !!os.fold }; }
+        n.sid = secMap[it.sid];
+      }
       n.id = newId('r');
       strokes[n.id] = clone((data.strokes || {})[old] || []).filter(function (x) {
         if (!x || typeof x !== 'object') return false;
@@ -2657,7 +2751,7 @@ document.getElementById('bkFile').addEventListener('change', async function (e) 
     while (notebooks.some(function (nb) { return nb.name === name; })) name = base + ' (' + (k++) + ')';
     var pp = data.notebook.paper || {};
     notebooks.push({ id: newId('n'), name: name, cover: safeColor(data.notebook.cover, COVERS[0]),
-      paper: { size: SIZES[pp.size] ? pp.size : 'A4', land: !!pp.land, bg: safeColor(pp.bg, '#ffffff') }, items: newItems });
+      paper: { size: SIZES[pp.size] ? pp.size : 'A4', land: !!pp.land, bg: safeColor(pp.bg, '#ffffff'), pat: safePat(pp.pat) }, items: newItems, secs: newSecs });
     setActive(notebooks.length - 1);
     await saveState();
     alert('「' + name + '」として読み込みました（' + newItems.length + 'ページ）');
