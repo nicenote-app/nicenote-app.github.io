@@ -292,8 +292,8 @@ window.onerror = function (msg, src, line) {
 <!-- PDFの部品は、このサイト自身に置いたものを読む（外部のサーバーに頼らないため）。古いSafari（iOS 12など）でも動く legacy ビルド -->
 <script src="lib/pdfjs/pdf.min.js"></script>
 <script src="lib/pdf-lib/pdf-lib.min.js"></script>
-<script src="lib/goodnotes-import.js?v=48"></script>
-<script src="lib/goodnotes-export.js?v=48"></script>
+<script src="lib/goodnotes-import.js?v=49"></script>
+<script src="lib/goodnotes-export.js?v=49"></script>
 <script>
 if (typeof pdfjsLib === 'undefined') throw new Error('PDF.jsを読み込めませんでした。通信を確認してください');
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdfjs/pdf.worker.min.js';
@@ -303,7 +303,7 @@ var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
 var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
-var APP_VERSION = '48';
+var APP_VERSION = '49';
 var PDFJS_BASE = window.location.href.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + 'lib/pdfjs/'; // 完全なアドレスにする（PDFの部品は別の場所で動くため）
 // PDFを開く。フォントが埋め込まれていないPDF（日本語の小さな文字など）も表示できるように、
 // 文字コード表（CMap）と標準フォントの置き場所を渡す
@@ -1452,17 +1452,29 @@ function omark(t) {
     if (sec) sec.className += (isSec && !t.after && t.el.getAttribute('data-b') === '1') ? ' dropT' : ' dropB';
   }
 }
-document.getElementById('slist').addEventListener('touchstart', function (e) {
-  var d = e.target.getAttribute && e.target.getAttribute('data-drag');
-  if (!d || e.touches.length !== 1) return;
-  e.preventDefault(); // リストのスクロールを止めて、つまんだ行を動かす
-  var row = e.target.parentNode, r = row.getBoundingClientRect(), gh = row.cloneNode(true);
+var olong = null, odragEndAt = 0, LONG_MS = 400; // 行を長押し（0.4秒）しても、つまんで動かせる
+function odragStart(row, y) {
+  var d = row.querySelector('.hd').getAttribute('data-drag'), r = row.getBoundingClientRect(), gh = row.cloneNode(true);
   gh.id = 'oghost'; gh.style.width = r.width + 'px'; gh.style.left = r.left + 'px'; gh.style.top = r.top + 'px';
   document.body.appendChild(gh);
-  odrag = { kind: d.charAt(0), n: Number(d.slice(1)), gh: gh, dy: e.touches[0].clientY - r.top, to: null };
+  odrag = { kind: d.charAt(0), n: Number(d.slice(1)), gh: gh, dy: y - r.top, to: null };
   row.className += ' dragging';
+}
+function olongClear() { if (olong) { clearTimeout(olong.timer); olong = null; } }
+document.getElementById('slist').addEventListener('touchstart', function (e) {
+  olongClear();
+  if (odrag || e.touches.length !== 1 || !e.target.closest) return;
+  var row = e.target.closest('.osec,.opg'), t = e.touches[0];
+  if (!row || !row.querySelector('.hd')) return; // 「大に入っていないページ」の行などは動かせない
+  if (e.target.getAttribute('data-drag')) { e.preventDefault(); odragStart(row, t.clientY); return; } // ≡ はすぐ動かせる
+  if (e.target.className === 'ob') return; // ✎ × は押すだけ
+  olong = { x: t.clientX, y: t.clientY, timer: setTimeout(function () { // 動かさずに押し続けたら、つまんだことにする
+    var o = olong; olong = null;
+    if (o && row.parentNode) odragStart(row, o.y);
+  }, LONG_MS) };
 }, { passive: false });
 document.getElementById('slist').addEventListener('touchmove', function (e) {
+  if (olong && Math.hypot(e.touches[0].clientX - olong.x, e.touches[0].clientY - olong.y) > 8) olongClear(); // 先に指が動いたら、ふつうのスクロール
   if (!odrag) return;
   e.preventDefault();
   var y = e.touches[0].clientY, box = document.getElementById('slist'), br = box.getBoundingClientRect();
@@ -1471,9 +1483,11 @@ document.getElementById('slist').addEventListener('touchmove', function (e) {
   odrag.to = odropAt(y); omark(odrag.to);
 }, { passive: false });
 function odragEnd(e) {
+  olongClear();
   if (!odrag) return;
   var d = odrag, t = d.to;
   odrag = null;
+  odragEndAt = Date.now(); // 指を離した直後のタップ扱い（大の開け閉めなど）を止める
   if (d.gh.parentNode) d.gh.parentNode.removeChild(d.gh);
   if (!t || e.type !== 'touchend') { renderSide(); return; }
   var bk = buckets(), tb = Number(t.el.getAttribute('data-b')), isSec = t.el.className.indexOf('osec') >= 0, k;
@@ -1511,6 +1525,7 @@ function markSide(scroll) { // 今のページに印を付ける
 }
 document.getElementById('slist').addEventListener('click', function (e) {
   var t = e.target, ed = t.getAttribute('data-edit');
+  if (Date.now() - odragEndAt < 500) return;
   if (t.getAttribute('data-add')) { newSecFromCur(); return; }
   if (t.getAttribute('data-drag')) return;
   if (t.getAttribute('data-ren')) { renameSec(Number(t.getAttribute('data-ren'))); return; }
