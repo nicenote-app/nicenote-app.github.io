@@ -271,8 +271,8 @@ window.onerror = function (msg, src, line) {
 <!-- PDFの部品は、このサイト自身に置いたものを読む（外部のサーバーに頼らないため）。古いSafari（iOS 12など）でも動く legacy ビルド -->
 <script src="lib/pdfjs/pdf.min.js"></script>
 <script src="lib/pdf-lib/pdf-lib.min.js"></script>
-<script src="lib/goodnotes-import.js?v=43"></script>
-<script src="lib/goodnotes-export.js?v=43"></script>
+<script src="lib/goodnotes-import.js?v=44"></script>
+<script src="lib/goodnotes-export.js?v=44"></script>
 <script>
 if (typeof pdfjsLib === 'undefined') throw new Error('PDF.jsを読み込めませんでした。通信を確認してください');
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdfjs/pdf.worker.min.js';
@@ -282,7 +282,7 @@ var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
 var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
-var APP_VERSION = '43';
+var APP_VERSION = '44';
 var PDFJS_BASE = window.location.href.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + 'lib/pdfjs/'; // 完全なアドレスにする（PDFの部品は別の場所で動くため）
 // PDFを開く。フォントが埋め込まれていないPDF（日本語の小さな文字など）も表示できるように、
 // 文字コード表（CMap）と標準フォントの置き場所を渡す
@@ -1205,7 +1205,7 @@ stage.addEventListener('touchend', function (e) {
 }, { passive: true });
 // 縦に並べる表示：いちばん下まで来てから、さらに上へ大きく引っぱって離すと最後に、いちばん上でさらに下へ引っぱって離すと先頭に、新しいページを追加
 // 読むモードは1本指、書くモードは2本指（1本指は書く操作のため）
-var pull = null;
+var pull = null, PULL_HOLD = 1000; // 引っぱり続ける時間（ミリ秒）
 function pullY(e) {
   var n = (mode === 'edit') ? 2 : 1;
   if (e.touches.length !== n) return null;
@@ -1220,15 +1220,25 @@ stage.addEventListener('touchstart', function (e) {
 stage.addEventListener('touchmove', function (e) {
   if (!pull) return;
   var y = pullY(e);
-  if (y === null || pinch) { pull = null; showHint(''); return; }
+  if (y === null || pinch) { clearTimeout(pull.timer); pull = null; showHint(''); return; }
   // on：1＝いちばん下で上へ引いた（最後に追加）、-1＝いちばん上で下へ引いた（先頭に追加）
   var on = (pull.end && pull.y - y > 120 && atEnd()) ? 1 : ((pull.top && y - pull.y > 120 && atTop()) ? -1 : 0);
-  if (on !== pull.on) { pull.on = on; showHint(on > 0 ? '指を離すと新しいページを追加' : (on < 0 ? '指を離すと先頭に新しいページを追加' : '')); }
+  if (on !== pull.on) { // 引っぱったまま1秒たってから、はじめて「離すと追加」になる（うっかり追加を防ぐ）
+    var cur0 = pull;
+    pull.on = on; pull.ready = 0; clearTimeout(pull.timer);
+    showHint(on ? 'そのまま引っぱり続けるとページを追加…' : '');
+    if (on) pull.timer = setTimeout(function () {
+      if (pull !== cur0 || pull.on !== on) return;
+      pull.ready = on;
+      showHint(on > 0 ? '指を離すと新しいページを追加' : '指を離すと先頭に新しいページを追加');
+    }, PULL_HOLD);
+  }
 }, { passive: true });
 function endPull(e) {
   if (!pull) return;
   var p = pull; pull = null;
-  if (p.on && e.type === 'touchend') addPageEnd(p.on < 0); else showHint('');
+  clearTimeout(p.timer);
+  if (p.ready && p.ready === p.on && e.type === 'touchend') addPageEnd(p.ready < 0); else showHint('');
 }
 stage.addEventListener('touchend', endPull);
 stage.addEventListener('touchcancel', endPull);
