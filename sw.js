@@ -1,4 +1,4 @@
-var CACHE = 'pdfmemo-v34';
+var CACHE = 'pdfmemo-v35';
 // アプリ本体と、PDFを扱う部品。すべてこのサイト自身に置いてある（外部のサーバーは使わない）
 var LOCAL = ['./', './index.html', './manifest.json', './icon-180.png',
   './lib/pdfjs/pdf.min.js', './lib/pdfjs/pdf.worker.min.js', './lib/pdf-lib/pdf-lib.min.js', './lib/goodnotes-import.js', './lib/goodnotes-export.js'];
