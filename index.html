@@ -136,6 +136,7 @@ body.dark .cell.sel{background:#34507a}
   <button class="mi" id="bView" onclick="closeMenu();toggleView()">表示：縦スクロール</button>
   <button class="mi" id="bPdark" onclick="closeMenu();togglePdark()">ページを黒い背景にする（白黒反転）</button>
   <button class="mi" onclick="closeMenu();exportPdf()">PDFに書き出す</button>
+  <button class="mi" onclick="closeMenu();exportGoodnotes()">Goodnotes形式で書き出す（試験的）</button>
   <button class="mi" onclick="closeMenu();exportBackup()">バックアップを保存（.nicenote）</button>
   <label class="mi">ファイルを読み込む（.nicenote / .goodnotes）<input type="file" id="bkFile" style="display:none"></label>
   <button class="mi" onclick="closeMenu();toggleSettings()">設定</button>
@@ -254,6 +255,7 @@ window.onerror = function (msg, src, line) {
 <script src="lib/pdfjs/pdf.min.js"></script>
 <script src="lib/pdf-lib/pdf-lib.min.js"></script>
 <script src="lib/goodnotes-import.js"></script>
+<script src="lib/goodnotes-export.js"></script>
 <script>
 if (typeof pdfjsLib === 'undefined') throw new Error('PDF.jsを読み込めませんでした。通信を確認してください');
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdfjs/pdf.worker.min.js';
@@ -263,7 +265,7 @@ var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
 var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
-var APP_VERSION = '31';
+var APP_VERSION = '32';
 var PDFJS_BASE = window.location.href.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + 'lib/pdfjs/'; // 完全なアドレスにする（PDFの部品は別の場所で動くため）
 // PDFを開く。フォントが埋め込まれていないPDF（日本語の小さな文字など）も表示できるように、
 // 文字コード表（CMap）と標準フォントの置き場所を渡す
@@ -1933,12 +1935,11 @@ function addInkAnnot(out, page, g, s) {
   annot.set(PDFLib.PDFName.of('T'), PDFLib.PDFString.of('NiceNote'));
   page.node.addAnnot(ctx.register(annot));
 }
-async function exportPdf() {
-  if (!items.length) { alert('ページがありません'); return; }
-  var w = window.open('', '_blank'); // タップ直後に開いてブロックを避ける
-  try {
+// 今のノートをPDFに組み立てる。penMode：'annot'（線を注釈として入れる）/ 'flat'（線も画像にする）/ 'none'（線は入れない）
+// 戻り値：{ bytes, geoms: 各ページの表示上の大きさ }
+async function buildPdf(penMode) {
     var out = await PDFLib.PDFDocument.create();
-    var srcCache = {}, S = 2, flatten = !!prefs.flat;
+    var srcCache = {}, S = 2, flatten = (penMode === 'flat'), geoms = [];
     for (var i = 0; i < items.length; i++) {
       var it = items[i], page;
       if (it.blank) {
@@ -1956,8 +1957,9 @@ async function exportPdf() {
         page = out.addPage(copied[0]);
       }
       var list = strokes[it.id] || [];
-      if (!list.length) continue;
       var g = pageGeom(page);
+      geoms.push(g);
+      if (!list.length) continue;
       // 画像として重ねるもの：文字と写真（日本語フォントをPDFに入れられないため）。「焼き付け」設定のときは線も含める
       var raster = flatten ? list : list.filter(function (s) { return s.type !== 'pen'; });
       if (raster.length) {
@@ -1971,10 +1973,73 @@ async function exportPdf() {
         page.pushOperators(PDFLib.pushGraphicsState(), PDFLib.concatTransformationMatrix(g.matrix[0], g.matrix[1], g.matrix[2], g.matrix[3], g.matrix[4], g.matrix[5]), PDFLib.drawObject(name), PDFLib.popGraphicsState());
         c.width = 0;
       }
-      if (!flatten) list.forEach(function (s) { if (s.type === 'pen' && s.pts.length) addInkAnnot(out, page, g, s); });
+      if (penMode === 'annot') list.forEach(function (s) { if (s.type === 'pen' && s.pts.length) addInkAnnot(out, page, g, s); });
     }
-    var bytes = await out.save();
-    if (w) w.location.href = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+    return { bytes: await out.save(), geoms: geoms };
+}
+async function exportPdf() {
+  if (!items.length) { alert('ページがありません'); return; }
+  var w = window.open('', '_blank'); // タップ直後に開いてブロックを避ける
+  try {
+    var built = await buildPdf(prefs.flat ? 'flat' : 'annot');
+    if (w) w.location.href = URL.createObjectURL(new Blob([built.bytes], { type: 'application/pdf' }));
+  } catch (err) {
+    if (w) w.close();
+    alert('書き出しに失敗しました: ' + err.message);
+  }
+}
+// ファイルを保存する（名前を付けて保存できないSafariでは、新しいタブで開く）
+function saveBlob(parts, name, w) {
+  if ('download' in document.createElement('a')) {
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(parts, { type: 'application/octet-stream' }));
+    a.download = name;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  } else if (w) w.location.href = URL.createObjectURL(new Blob(parts, { type: 'application/octet-stream' }));
+}
+// 1ページ目の小さな画像（Goodnotesの一覧に出る見本）
+async function makeThumb() {
+  var it = items[0], W = 353, H = Math.round(W * itemAr(it));
+  var c = document.createElement('canvas'); c.width = W; c.height = H;
+  var cx = c.getContext('2d');
+  cx.fillStyle = (it.blank && it.bg) || '#fff'; cx.fillRect(0, 0, W, H);
+  if (!it.blank) {
+    try {
+      var page = await docs[it.docId].pdf.getPage(it.pageIndex + 1);
+      await page.render({ canvasContext: cx, viewport: page.getViewport({ scale: W / page.getViewport({ scale: 1 }).width }), annotationMode: 3 }).promise;
+    } catch (e) { console.log(e); }
+  }
+  (strokes[it.id] || []).forEach(function (s) { paintItem(cx, s, W, H); });
+  return dataUrlToBytes(c.toDataURL('image/jpeg', 0.8));
+}
+// ---------- Goodnotes のファイル（.goodnotes）として書き出す（試験的） ----------
+// 線と蛍光ペンは、Goodnotesの手書きとして入る。文字と写真は、背景のPDFに焼き付けて入れる
+async function exportGoodnotes() {
+  if (!items.length) { alert('ページがありません'); return; }
+  if (typeof GNX === 'undefined') { alert('書き出し用の部品がありません。アプリを更新してください'); return; }
+  var w = ('download' in document.createElement('a')) ? null : window.open('', '_blank');
+  try {
+    var built = await buildPdf('none'), nPen = 0, nOther = 0, K = 11 / 6; // Goodnotesは、PDFの大きさの 11/6 倍の座標を使う
+    var gp = items.map(function (it, i) {
+      var g = built.geoms[i], W = g.dispW * K, H = g.dispH * K, list = [];
+      (strokes[it.id] || []).forEach(function (s) {
+        if (s.type !== 'pen') { nOther++; return; }
+        if (!s.pts.length) return;
+        var path = [];
+        s.pts.forEach(function (q) { path.push(q[0] * W, q[1] * H); });
+        if (path.length === 2) path.push(path[0] + 0.1, path[1]); // 点だけの線は、ごく短い線にする
+        var n = parseInt(s.color.slice(1), 16);
+        list.push({ r: ((n >> 16) & 255) / 255, g: ((n >> 8) & 255) / 255, b: (n & 255) / 255, hl: s.alpha < 1, width: s.w * W / 2, paths: [path] });
+        nPen++;
+      });
+      return { w: W, h: H, strokes: list };
+    });
+    var name = notebooks[active].name;
+    var data = GNX.build({ title: name, pdf: built.bytes, thumb: await makeThumb(), pages: gp });
+    saveBlob([data], name.replace(/[\\/:*?"<>|]/g, '_') + '.goodnotes', w);
+    alert('Goodnotes形式で書き出しました。\n' + items.length + 'ページ、線 ' + nPen + '本' +
+      (nOther ? '\n文字・写真 ' + nOther + '個は、背景に焼き付けて入れました（Goodnotesでは動かせません）' : '') +
+      '\n\n試験的な機能です。Goodnotesの更新で開けなくなることがあります。');
   } catch (err) {
     if (w) w.close();
     alert('書き出しに失敗しました: ' + err.message);
