@@ -49,6 +49,9 @@ body.edit #stage{top:140px}
 body:not(.edit) .draw{pointer-events:none}
 #col.single .page{display:none}
 #col.single .page.curp{display:block}
+#col.hz{display:flex;flex-direction:row;align-items:center;width:max-content;padding:10px 0}
+#col.hz .page{margin:0 10px;flex:none}
+.mk{color:#e0a000;margin-left:3px}
 #empty{color:#fff;text-align:center;margin-top:120px;font-size:15px;padding:0 20px;line-height:1.8}
 /* 1ページずつ表示のときの、動かせる「戻る・進む」ボタン */
 .fbtn{display:none;position:fixed;z-index:15;width:56px;height:56px;border-radius:50%;padding:0;font-size:24px;line-height:56px;text-align:center;background:rgba(32,96,224,.85);color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.4);touch-action:none}
@@ -110,6 +113,21 @@ body.dark #side{background:rgba(42,42,42,.97);color:#eee}
 #panel{z-index:20}
 #settings{z-index:25;padding:10px 14px;font-size:14px}
 #contact{display:none;position:fixed;top:44px;left:0;right:0;bottom:0;background:#f4f4f4;overflow:auto;-webkit-overflow-scrolling:touch;z-index:26;padding:10px 14px;font-size:14px;-webkit-user-select:text;user-select:text}
+#find,#lib{display:none;position:fixed;top:44px;left:0;right:0;bottom:0;background:#f4f4f4;overflow:auto;-webkit-overflow-scrolling:touch;z-index:27;padding:10px 14px;font-size:14px;color:#222}
+body.bottom #find,body.bottom #lib{top:0;bottom:44px}
+body.dark #find,body.dark #lib{background:#2a2a2a;color:#eee}
+#find h3,#lib h3{margin:14px 0 6px;font-size:16px}
+#find button,#lib button{background:#fff;color:#222;margin:0 6px 6px 0;padding:7px 10px}
+body.dark #find button,body.dark #lib button{background:#555;color:#fff}
+#find input{width:100%;max-width:560px;box-sizing:border-box;font-size:16px;padding:8px;border:1px solid #bbb;border-radius:6px}
+#find .row,#lib .row{display:flex;align-items:center;justify-content:space-between;background:#fff;border-radius:8px;padding:8px 10px;margin:0 0 6px;max-width:560px;cursor:pointer}
+body.dark #find .row,body.dark #lib .row{background:#3a3a3a}
+#lib .shelf{display:flex;flex-wrap:wrap;gap:10px;max-width:700px}
+#lib .card{width:150px;background:#fff;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.3);overflow:hidden;cursor:pointer}
+body.dark #lib .card{background:#3a3a3a}
+#lib .card .cv{height:96px;border-bottom:8px solid #888}
+#lib .card .ct{padding:6px 8px;font-size:13px;line-height:1.5}
+#lib .card button{margin:0 4px 6px 8px;padding:3px 7px;font-size:12px}
 #contact h3{margin:14px 0 6px;font-size:16px}
 #contact button,#contact select{background:#fff;margin:0 4px 4px 0}
 #contact textarea,#contact select,#contact input[type=email]{width:100%;max-width:560px;box-sizing:border-box;font-size:16px;padding:8px;border:1px solid #bbb;border-radius:6px;font-family:inherit;margin-top:4px;-webkit-user-select:text;user-select:text}
@@ -183,6 +201,8 @@ body.dark .cell.sel{background:#34507a}
   <button class="mi" onclick="closeMenu();nameThisPage(cur)">このページに名前を付ける</button>
   <button class="mi" onclick="addNotebook()">新しいノートを作る</button>
   <button class="mi" onclick="closeMenu();togglePanel()">ページ一覧・整理</button>
+  <button class="mi" onclick="closeMenu();openFind()">しおり・ページ検索</button>
+  <button class="mi" onclick="closeMenu();openLib()">ノート一覧（表紙・フォルダ）</button>
   <button class="mi" id="bView" onclick="closeMenu();toggleView()">表示：縦スクロール</button>
   <button class="mi" id="bPdark" onclick="closeMenu();togglePdark()">ページを黒い背景にする（白黒反転）</button>
   <button class="mi" onclick="closeMenu();exportPdf()">PDFに書き出す</button>
@@ -269,6 +289,21 @@ body.dark .cell.sel{background:#34507a}
   <div id="grid"></div>
 </div>
 <div id="settings"></div>
+<div id="find">
+  <button onclick="closeFind()">閉じる</button>
+  <h3>しおり</h3>
+  <button id="fMark" onclick="toggleMark()">このページにしおりを付ける</button>
+  <h3>ページを探す</h3>
+  <input id="fQ" type="search" placeholder="ページ番号・ページ名・PDFの名前" oninput="renderFind()">
+  <div id="fRes"></div>
+  <h3>しおりを付けたページ</h3>
+  <div id="fMarks"></div>
+</div>
+<div id="lib">
+  <button onclick="closeLib()">閉じる</button>
+  <h3 id="libTitle">ノート一覧</h3>
+  <div id="libBody"></div>
+</div>
 <div id="contact">
   <button onclick="toggleContact()">閉じる</button>
   <h3>お問い合わせ</h3>
@@ -312,8 +347,8 @@ window.onerror = function (msg, src, line) {
 <!-- PDFの部品は、このサイト自身に置いたものを読む（外部のサーバーに頼らないため）。古いSafari（iOS 12など）でも動く legacy ビルド -->
 <script src="lib/pdfjs/pdf.min.js"></script>
 <script src="lib/pdf-lib/pdf-lib.min.js"></script>
-<script src="lib/goodnotes-import.js?v=52"></script>
-<script src="lib/goodnotes-export.js?v=52"></script>
+<script src="lib/goodnotes-import.js?v=53"></script>
+<script src="lib/goodnotes-export.js?v=53"></script>
 <script>
 if (typeof pdfjsLib === 'undefined') throw new Error('PDF.jsを読み込めませんでした。通信を確認してください');
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdfjs/pdf.worker.min.js';
@@ -323,7 +358,7 @@ var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
 var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
-var APP_VERSION = '52';
+var APP_VERSION = '53';
 var PDFJS_BASE = window.location.href.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + 'lib/pdfjs/'; // 完全なアドレスにする（PDFの部品は別の場所で動くため）
 // PDFを開く。フォントが埋め込まれていないPDF（日本語の小さな文字など）も表示できるように、
 // 文字コード表（CMap）と標準フォントの置き場所を渡す
@@ -1029,13 +1064,14 @@ function rebuild() { // ページ要素を作り直す（追加・削除・並�
   renderSide();
 }
 function layout() { // サイズを決めて、見えているページだけ描く
-  var w = pageWidth();
-  col.style.width = (w + 20 > stage.clientWidth) ? (w + 20) + 'px' : '';
+  var w = pageWidth(), hz = prefs.view === 'hscroll', hh = (stage.clientHeight - 30) * zoom; // 横スクロールは、ページを画面の高さに合わせる
+  col.style.width = hz ? '' : ((w + 20 > stage.clientWidth) ? (w + 20) + 'px' : '');
   pages.forEach(function (pg, i) {
-    pg.w = w; pg.h = w * itemAr(items[i]);
+    var ar = itemAr(items[i]);
+    pg.w = hz ? hh / ar : w; pg.h = hz ? hh : w * ar;
     pg.res = Math.min(DPR, Math.sqrt(MAXPX / (pg.w * pg.h)));
-    pg.el.style.width = w + 'px'; pg.el.style.height = pg.h + 'px';
-    pg.el.style.marginLeft = (w + 20 > stage.clientWidth) ? '10px' : '';
+    pg.el.style.width = pg.w + 'px'; pg.el.style.height = pg.h + 'px';
+    pg.el.style.marginLeft = (!hz && w + 20 > stage.clientWidth) ? '10px' : '';
     stopRender(pg);
     pg.rendered = false; pg.token++; pg.retried = false;
     pg.base.width = 0; pg.draw.width = 0; // 一度解放して描き直す
@@ -1146,11 +1182,12 @@ function updateVisible() {
     });
     updateInfo(); return;
   }
-  var top = stage.scrollTop, bottom = top + stage.clientHeight;
-  var margin = stage.clientHeight / zoom; // 少し先まで描いておく
-  var bestI = 0, bestD = 1e12, centerY = top + stage.clientHeight / 2;
+  var hz = prefs.view === 'hscroll', len = hz ? stage.clientWidth : stage.clientHeight;
+  var top = hz ? stage.scrollLeft : stage.scrollTop, bottom = top + len;
+  var margin = len / zoom; // 少し先まで描いておく
+  var bestI = 0, bestD = 1e12, centerY = top + len / 2;
   pages.forEach(function (pg, i) {
-    var y0 = pg.el.offsetTop, y1 = y0 + pg.h;
+    var y0 = hz ? pg.el.offsetLeft : pg.el.offsetTop, y1 = y0 + (hz ? pg.w : pg.h);
     if (y1 >= top - margin && y0 <= bottom + margin) renderPage(i);
     else if (i !== cur || mode === 'read') releasePage(i);
     var d = Math.abs((y0 + y1) / 2 - centerY);
@@ -1174,7 +1211,8 @@ function scrollToPage(i) {
   if (i < 0 || i >= pages.length) return;
   cur = i; clearSel();
   if (prefs.view === 'single') { updateVisible(); stage.scrollTop = 0; return; }
-  stage.scrollTop = pages[i].el.offsetTop - 10;
+  if (prefs.view === 'hscroll') stage.scrollLeft = pages[i].el.offsetLeft - 10;
+  else stage.scrollTop = pages[i].el.offsetTop - 10;
   updateVisible();
 }
 // 表示の切り替え：縦スクロール ⇔ 1ページずつ
@@ -1223,13 +1261,16 @@ function setupFloat(id, dir) {
   window.addEventListener('mouseup', up);
 }
 setupFloat('fPrev', -1); setupFloat('fNext', 1);
+// 表示は3通り：縦スクロール → 1ページずつ → 横スクロール → 縦スクロール…と順に切り替える
+var VIEW_LABEL = { scroll: '縦スクロール', single: '1ページずつ', hscroll: '横スクロール' }, VIEW_NEXT = { scroll: 'single', single: 'hscroll', hscroll: 'scroll' };
 function applyView() {
   placeFloat();
-  col.className = (prefs.view === 'single') ? 'single' : '';
-  document.getElementById('bView').textContent = (prefs.view === 'single') ? '表示：1ページずつ（押すと縦スクロール）' : '表示：縦スクロール（押すと1ページずつ）';
+  var v = prefs.view || 'scroll';
+  col.className = (v === 'single') ? 'single' : (v === 'hscroll' ? 'hz' : '');
+  document.getElementById('bView').textContent = '表示：' + VIEW_LABEL[v] + '（押すと' + VIEW_LABEL[VIEW_NEXT[v]] + '）';
 }
 function toggleView() {
-  prefs.view = (prefs.view === 'single') ? 'scroll' : 'single';
+  prefs.view = VIEW_NEXT[prefs.view || 'scroll'];
   applyView(); layout(); scrollToPage(cur); scheduleSave();
 }
 stage.addEventListener('touchstart', closeMenu, { passive: true });
@@ -1260,7 +1301,7 @@ function atEnd() { return stage.scrollTop + stage.clientHeight >= stage.scrollHe
 function atTop() { return stage.scrollTop <= 2; }
 stage.addEventListener('touchstart', function (e) {
   var y = pullY(e);
-  pull = (y !== null && prefs.view !== 'single' && items.length && !pinch && (atEnd() || atTop())) ? { y: y, on: 0, end: atEnd(), top: atTop() } : null;
+  pull = (y !== null && prefs.view !== 'single' && prefs.view !== 'hscroll' && items.length && !pinch && (atEnd() || atTop())) ? { y: y, on: 0, end: atEnd(), top: atTop() } : null;
 }, { passive: true });
 stage.addEventListener('touchmove', function (e) {
   if (!pull) return;
@@ -1287,6 +1328,86 @@ function endPull(e) {
 }
 stage.addEventListener('touchend', endPull);
 stage.addEventListener('touchcancel', endPull);
+// ---------- しおり・ページ検索 ----------
+function hideOverlays() {
+  ['panel', 'settings', 'contact', 'find', 'lib'].forEach(function (id) { document.getElementById(id).style.display = 'none'; });
+}
+function openFind() {
+  hideOverlays();
+  document.getElementById('find').style.display = 'block';
+  document.getElementById('fQ').value = '';
+  renderFind();
+}
+function closeFind() { document.getElementById('find').style.display = 'none'; }
+function toggleMark() { // 今のページにしおりを付ける／外す
+  var it = items[cur];
+  if (!it) return;
+  if (it.mk) delete it.mk; else it.mk = true;
+  scheduleSave(); renderFind(); renderSide();
+}
+function findRow(i) {
+  var it = items[i];
+  return '<div class="row" onclick="gotoFind(' + i + ')"><span>' + (i + 1) + '. ' + esc(it.name || itemLabel(it)) + '</span>' + (it.mk ? '<span class="mk">★</span>' : '') + '</div>';
+}
+function renderFind() {
+  var q = (document.getElementById('fQ').value || '').trim().toLowerCase(), res = '', marks = '', it = items[cur];
+  document.getElementById('fMark').textContent = (it && it.mk) ? 'このページのしおりを外す' : 'このページにしおりを付ける';
+  if (q) {
+    items.forEach(function (x, i) {
+      if (String(i + 1) === q || ((x.name || '') + ' ' + itemLabel(x)).toLowerCase().indexOf(q) >= 0) res += findRow(i);
+    });
+    document.getElementById('fRes').innerHTML = res || '<div class="note">見つかりませんでした</div>';
+  } else document.getElementById('fRes').innerHTML = '';
+  items.forEach(function (x, i) { if (x.mk) marks += findRow(i); });
+  document.getElementById('fMarks').innerHTML = marks || '<div class="note">まだしおりはありません</div>';
+}
+function gotoFind(i) { closeFind(); scrollToPage(i); }
+
+// ---------- ノート一覧（表紙・フォルダ） ----------
+// フォルダは、ノートに付けた名前（nb.fo）が同じものを集めたもの。フォルダから出すと、名前のないノートに戻る
+var libFolder = null, libFolders = [];
+function openLib() { hideOverlays(); libFolder = null; document.getElementById('lib').style.display = 'block'; renderLib(); }
+function closeLib() { document.getElementById('lib').style.display = 'none'; }
+function libCard(i) {
+  var nb = notebooks[i];
+  return '<div class="card" onclick="libOpenNb(' + i + ')"><div class="cv" style="border-bottom-color:' + safeColor(nb.cover, COVERS[0]) + '"></div>' +
+    '<div class="ct"><b>' + esc(nb.name) + '</b><br>' + nb.items.length + ' ページ</div>' +
+    '<button onclick="event.stopPropagation();libMove(' + i + ')">フォルダへ</button></div>';
+}
+function libFolderCard(k) {
+  var f = libFolders[k], n = notebooks.filter(function (nb) { return nb.fo === f; }).length;
+  return '<div class="card" onclick="libIn(' + k + ')"><div class="cv" style="border-bottom-color:#888"></div>' +
+    '<div class="ct"><b>フォルダ：' + esc(f) + '</b><br>' + n + ' 冊</div></div>';
+}
+function renderLib() {
+  libFolders = [];
+  notebooks.forEach(function (nb) { if (nb.fo && libFolders.indexOf(nb.fo) < 0) libFolders.push(nb.fo); });
+  if (libFolder !== null && libFolders.indexOf(libFolder) < 0) libFolder = null;
+  var h = '', title = 'ノート一覧';
+  if (libFolder === null) {
+    h += '<button onclick="closeLib();addNotebook()">＋ 新しいノート</button><div class="shelf">';
+    libFolders.forEach(function (f, k) { h += libFolderCard(k); });
+    notebooks.forEach(function (nb, i) { if (!nb.fo) h += libCard(i); });
+    h += '</div>';
+  } else {
+    title = 'フォルダ：' + libFolder;
+    h += '<button onclick="libIn(-1)">‹ 一覧へ戻る</button><div class="shelf">';
+    notebooks.forEach(function (nb, i) { if (nb.fo === libFolder) h += libCard(i); });
+    h += '</div>';
+  }
+  document.getElementById('libTitle').textContent = title;
+  document.getElementById('libBody').innerHTML = h;
+}
+function libIn(k) { libFolder = k < 0 ? null : libFolders[k]; renderLib(); }
+function libOpenNb(i) { closeLib(); setActive(i); }
+function libMove(i) {
+  var nb = notebooks[i], v = prompt('フォルダ名（空にすると、フォルダから出します）', nb.fo || '');
+  if (v === null) return;
+  v = v.trim().slice(0, 30);
+  if (v) nb.fo = v; else delete nb.fo;
+  scheduleSave(); renderLib();
+}
+
 function go(d) { scrollToPage(cur + d); }
 function pgGoto() { // ページ番号を指定して移動
   if (!items.length) return;
@@ -1449,7 +1570,7 @@ function renderOutline(g, big) {
   function row(it, sid) {
     var h = big ? ('<div class="scell' + (sid ? ' in' : '') + (sideSel && selPages[it.id] ? ' sel' : '') + '" data-i="' + i + '"' + (sid ? ' data-s="' + sid + '"' : '') + '><canvas data-ti="' + i + '" style="height:' + Math.round(104 * itemAr(it)) + 'px"></canvas>' +
       '<div class="sn">' + (i + 1) + (it.name ? '. ' + esc(it.name) : '') + '</div></div>') : '<div class="opg' + (sid ? ' in' : '') + (sideSel && selPages[it.id] ? ' sel' : '') + '" data-i="' + i + '"' + (sid ? ' data-s="' + sid + '"' : '') + '><canvas data-ti="' + i + '" style="height:' + Math.round(30 * Math.min(1.6, itemAr(it))) + 'px"></canvas>' +
-      '<span class="ot">' + (i + 1) + (it.name ? '. ' + esc(it.name) : '') + '</span><span class="ob" data-edit="' + i + '">✎</span><span class="hd" data-drag="p' + i + '">≡</span></div>';
+      '<span class="ot">' + (i + 1) + (it.name ? '. ' + esc(it.name) : '') + (it.mk ? '<span class="mk">★</span>' : '') + '</span><span class="ob" data-edit="' + i + '">✎</span><span class="hd" data-drag="p' + i + '">≡</span></div>';
     i++;
     return h;
   }
@@ -2626,6 +2747,48 @@ function gnShape(path) {
   keep.forEach(function (k) { poly.push(path[2 * k], path[2 * k + 1]); });
   return { poly: poly };
 }
+// 大（グループ）かページ名があるか
+function hasOutline() {
+  var secs = notebooks[active].secs || {};
+  return items.some(function (it) { return !!it.name || !!(it.sid && secs[it.sid]); });
+}
+// 書き出すPDFのしおり（目次）の元になる並び。st〜en-1 のページを、そのPDFの中の番号で表す
+function outlineNodes(st, en) {
+  var secs = notebooks[active].secs || {}, out = [], g = null, gSid = null;
+  for (var i = st; i < en; i++) {
+    var it = items[i], page = i - st, t = it.name ? (i + 1) + '. ' + it.name : (i + 1) + 'ページ目', sec = it.sid ? secs[it.sid] : null;
+    if (sec && g && gSid === it.sid) g.kids.push({ title: t, page: page, kids: [] });
+    else if (sec) { g = { title: sec.name || '（無題の大）', page: page, kids: [{ title: t, page: page, kids: [] }] }; gSid = it.sid; out.push(g); }
+    else { g = null; gSid = null; out.push({ title: t, page: page, kids: [] }); }
+  }
+  return out;
+}
+// PDFにしおり（目次）を付ける。titleは日本語も入るよう、UTF-16で書く
+function addOutline(doc, nodes) {
+  if (!nodes.length) return;
+  var ctx = doc.context, L = PDFLib;
+  function level(list, parentRef) {
+    var refs = list.map(function () { return ctx.nextRef(); });
+    list.forEach(function (n, k) {
+      var d = L.PDFDict.withContext(ctx), ref = refs[k], dest = L.PDFArray.withContext(ctx);
+      d.set(L.PDFName.of('Title'), L.PDFHexString.fromText(n.title));
+      d.set(L.PDFName.of('Parent'), parentRef);
+      if (k > 0) d.set(L.PDFName.of('Prev'), refs[k - 1]);
+      if (k < list.length - 1) d.set(L.PDFName.of('Next'), refs[k + 1]);
+      dest.push(doc.getPage(n.page).ref); dest.push(L.PDFName.of('Fit'));
+      d.set(L.PDFName.of('Dest'), dest);
+      if (n.kids && n.kids.length) { var kr = level(n.kids, ref); d.set(L.PDFName.of('First'), kr.first); d.set(L.PDFName.of('Last'), kr.last); }
+      ctx.assign(ref, d);
+    });
+    return { first: refs[0], last: refs[refs.length - 1] };
+  }
+  var root = ctx.nextRef(), rd = L.PDFDict.withContext(ctx);
+  rd.set(L.PDFName.of('Type'), L.PDFName.of('Outlines'));
+  var top = level(nodes, root);
+  rd.set(L.PDFName.of('First'), top.first); rd.set(L.PDFName.of('Last'), top.last);
+  ctx.assign(root, rd);
+  doc.catalog.set(L.PDFName.of('Outlines'), root);
+}
 async function exportGoodnotes() {
   if (!items.length) { alert('ページがありません'); return; }
   if (typeof GNX === 'undefined') { alert('書き出し用の部品がありません。アプリを更新してください'); return; }
@@ -2657,14 +2820,15 @@ async function exportGoodnotes() {
       return { pdf: Math.floor(i / 100), pdfPage: (i % 100) + 1, w: W, h: H, strokes: list, texts: texts };
     });
     // 背景のPDFは、Goodnotesの決まりに合わせて100ページごとに分ける
-    var pdfs = [];
-    if (items.length <= 100) pdfs.push({ data: built.bytes, count: items.length });
+    var pdfs = [], useOutline = hasOutline();
+    if (items.length <= 100 && !useOutline) pdfs.push({ data: built.bytes, count: items.length });
     else {
       var whole = await PDFLib.PDFDocument.load(built.bytes);
       for (var st = 0; st < items.length; st += 100) {
-        var part = await PDFLib.PDFDocument.create(), idx = [];
-        for (var q = st; q < Math.min(st + 100, items.length); q++) idx.push(q);
+        var part = await PDFLib.PDFDocument.create(), idx = [], endI = Math.min(st + 100, items.length);
+        for (var q = st; q < endI; q++) idx.push(q);
         (await part.copyPages(whole, idx)).forEach(function (pg) { part.addPage(pg); });
+        if (useOutline) addOutline(part, outlineNodes(st, endI)); // 大とページ名を、PDFのしおりとして入れる
         pdfs.push({ data: await part.save({ useObjectStreams: false }), count: idx.length });
       }
     }
@@ -2675,6 +2839,7 @@ async function exportGoodnotes() {
       (nShape ? '（うち図形 ' + nShape + '個は、Goodnotesの図形として入れました）' : '') +
       (nText ? '\n文字 ' + nText + '個（Goodnotesで書き換えられます）' : '') +
       (nOther ? '\n写真 ' + nOther + '個は、背景に焼き付けて入れました（Goodnotesでは動かせません）' : '') +
+      (useOutline ? '\n大とページ名は、PDFのしおり（目次）として入れました。Goodnotesで見えるかは、実機で確かめてください' : '') +
       '\n\n試験的な機能です。Goodnotesの更新で開けなくなることがあります。');
   } catch (err) {
     if (w) w.close();
@@ -2710,7 +2875,7 @@ async function exportBackup() {
     var imgs = {}, ik = Object.keys(imgIds);
     for (var i = 0; i < ik.length; i++) imgs[ik[i]] = await kvGet('img:' + ik[i]);
     var head = { format: 'nicenote', version: 1, app: APP_VERSION, exportedAt: new Date().toISOString(),
-      notebook: { name: nb.name, cover: nb.cover, paper: nb.paper, items: nb.items, secs: nb.secs || {} }, strokes: st, images: imgs, hide: {} };
+      notebook: { name: nb.name, cover: nb.cover, paper: nb.paper, items: nb.items, secs: nb.secs || {}, fo: nb.fo || undefined }, strokes: st, images: imgs, hide: {} };
     Object.keys(docIds).forEach(function (id) { if (hide[id]) head.hide[id] = hide[id]; });
     var parts = [JSON.stringify(head).slice(0, -1), ',"docs":['];
     Object.keys(docIds).forEach(function (id, n) {
@@ -2782,6 +2947,7 @@ document.getElementById('bkFile').addEventListener('change', async function (e) 
       if (it.blank) n = { blank: true, pw: Number(it.pw) || BLANK_W, ph: Number(it.ph) || BLANK_H, bg: safeColor(it.bg, '#ffffff'), pat: safePat(it.pat) };
       else { if (!docMap[it.docId]) return; n = { docId: docMap[it.docId], pageIndex: Number(it.pageIndex) || 0, ar: Number(it.ar) || BLANK_H / BLANK_W }; }
       if (it.name) n.name = String(it.name).slice(0, 60);
+      if (it.mk) n.mk = true;
       if (it.sec && typeof it.sec === 'object') n.sec = { id: newId('s'), name: String(it.sec.name || '').slice(0, 60), fold: !!it.sec.fold }; // 以前の版の形（読み込み後に直す）
       var os = (data.notebook.secs && typeof data.notebook.secs === 'object') ? data.notebook.secs[it.sid] : null;
       if (typeof it.sid === 'string' && os && typeof os === 'object') { // 大：IDを付け直して引き継ぐ
@@ -2802,7 +2968,7 @@ document.getElementById('bkFile').addEventListener('change', async function (e) 
     var name = String(data.notebook.name || 'ノート'), base = name, k = 2;
     while (notebooks.some(function (nb) { return nb.name === name; })) name = base + ' (' + (k++) + ')';
     var pp = data.notebook.paper || {};
-    notebooks.push({ id: newId('n'), name: name, cover: safeColor(data.notebook.cover, COVERS[0]),
+    notebooks.push({ id: newId('n'), name: name, cover: safeColor(data.notebook.cover, COVERS[0]), fo: data.notebook.fo ? String(data.notebook.fo).slice(0, 30) : undefined,
       paper: { size: SIZES[pp.size] ? pp.size : 'A4', land: !!pp.land, bg: safeColor(pp.bg, '#ffffff'), pat: safePat(pp.pat) }, items: newItems, secs: newSecs });
     setActive(notebooks.length - 1);
     await saveState();
@@ -2845,7 +3011,7 @@ async function importGoodnotes(f) {
       if (p.att) noBg++;
       item = { id: newId('q'), blank: true, pw: BLANK_W, ph: Math.round(BLANK_W * p.h / p.w), bg: '#ffffff' };
     }
-    strokes[item.id] = gn.strokes(p);
+    strokes[item.id] = gn.strokes(p).concat(gn.texts(p)); // 線・図形・蛍光ペンと、文字の箱
     newItems.push(item);
   }
   var name = String(gn.title || f.name.replace(/\.goodnotes$/i, '') || 'Goodnotes'), base = name, k = 2;
@@ -2854,9 +3020,10 @@ async function importGoodnotes(f) {
   setActive(notebooks.length - 1);
   await saveState();
   alert('「' + name + '」として読み込みました。\n' + newItems.length + 'ページ、線 ' + gn.stats.strokes + '本' +
+    (gn.stats.texts ? '、文字 ' + gn.stats.texts + '個' : '') +
     (noBg ? '\n背景を読めなかったページ：' + noBg + '（白紙にしました）' : '') +
     (gn.stats.noStrokeFile ? '\n線を読めなかったページ：' + gn.stats.noStrokeFile : '') +
-    '\n\n読み込めるのは手書きの線と蛍光ペンだけです。文字ボックスや貼り付けた画像などは入りません。');
+    '\n\n貼り付けた画像などは入りません。試験的な機能なので、おかしいところがあれば教えてください。');
 }
 
 // ---------- 起動 ----------
