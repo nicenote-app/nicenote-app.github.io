@@ -265,7 +265,7 @@ var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
 var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
-var APP_VERSION = '38';
+var APP_VERSION = '39';
 var PDFJS_BASE = window.location.href.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + 'lib/pdfjs/'; // 完全なアドレスにする（PDFの部品は別の場所で動くため）
 // PDFを開く。フォントが埋め込まれていないPDF（日本語の小さな文字など）も表示できるように、
 // 文字コード表（CMap）と標準フォントの置き場所を渡す
@@ -2030,12 +2030,48 @@ async function makeThumb() {
 }
 // ---------- Goodnotes のファイル（.goodnotes）として書き出す（試験的） ----------
 // 線と蛍光ペンは、Goodnotesの手書きとして入る。文字と写真は、背景のPDFに焼き付けて入れる
+// 線が「図形」かどうかを形から見分ける（Goodnotesの図形として書き出すため）。path：[x, y, x, y, …]
+// 戻り値：{ poly: 角の点の並び } / { ellipse: [中心x, 中心y, 幅, 高さ] } / null（ふつうの手書きの線）
+function gnShape(path) {
+  var n = path.length / 2, i;
+  if (n < 2) return null;
+  var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (i = 0; i < n; i++) { x0 = Math.min(x0, path[2 * i]); x1 = Math.max(x1, path[2 * i]); y0 = Math.min(y0, path[2 * i + 1]); y1 = Math.max(y1, path[2 * i + 1]); }
+  var size = Math.max(x1 - x0, y1 - y0);
+  if (size < 12) return null; // 点や、ごく短い線はそのまま
+  // だ円：すべての点が、外枠に内接するだ円の上にあり、始点と終点が同じ
+  var cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, rx = (x1 - x0) / 2, ry = (y1 - y0) / 2;
+  if (n >= 24 && rx > 3 && ry > 3 && Math.hypot(path[0] - path[2 * n - 2], path[1] - path[2 * n - 1]) < size * 0.02) {
+    var ok = true;
+    for (i = 0; i < n && ok; i++) { var ex = (path[2 * i] - cx) / rx, ey = (path[2 * i + 1] - cy) / ry; if (Math.abs(Math.sqrt(ex * ex + ey * ey) - 1) > 0.02) ok = false; }
+    if (ok) return { ellipse: [cx, cy, rx * 2, ry * 2] };
+  }
+  // 折れ線：角だけを残しても形が変わらず（ずれ0.5以内）、角が8個以下
+  var keep = [0], tol = 0.5, bad = false;
+  (function simp(a, b) {
+    if (bad) return;
+    var ax = path[2 * a], ay = path[2 * a + 1], bx = path[2 * b], by = path[2 * b + 1], dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy, far = -1, fd = tol;
+    for (var k = a + 1; k < b; k++) {
+      var px = path[2 * k], py = path[2 * k + 1], t = L ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L)) : 0;
+      var d = Math.hypot(px - ax - t * dx, py - ay - t * dy);
+      if (d > fd) { fd = d; far = k; }
+    }
+    if (far < 0) { keep.push(b); return; }
+    if (keep.length > 9) { bad = true; return; }
+    simp(a, far); simp(far, b);
+  })(0, n - 1);
+  if (bad || keep.length > 9) return null;
+  if (keep.length > 2 && n < keep.length * 3) return null; // 点のほとんどが角になる線は手書き。図形にしない
+  var poly = [];
+  keep.forEach(function (k) { poly.push(path[2 * k], path[2 * k + 1]); });
+  return { poly: poly };
+}
 async function exportGoodnotes() {
   if (!items.length) { alert('ページがありません'); return; }
   if (typeof GNX === 'undefined') { alert('書き出し用の部品がありません。アプリを更新してください'); return; }
   var w = ('download' in document.createElement('a')) ? null : window.open('', '_blank');
   try {
-    var built = await buildPdf('none', true, true), nPen = 0, nOther = 0, nText = 0, K = 11 / 6, mc = document.createElement('canvas').getContext('2d'); // Goodnotesは、PDFの大きさの 11/6 倍の座標を使う
+    var built = await buildPdf('none', true, true), nPen = 0, nOther = 0, nText = 0, nShape = 0, K = 11 / 6, mc = document.createElement('canvas').getContext('2d'); // Goodnotesは、PDFの大きさの 11/6 倍の座標を使う
     var gp = items.map(function (it, i) {
       var g = built.geoms[i], W = g.dispW * K, H = g.dispH * K, list = [], texts = [];
       (strokes[it.id] || []).forEach(function (s) {
@@ -2054,7 +2090,8 @@ async function exportGoodnotes() {
         s.pts.forEach(function (q) { path.push(q[0] * W, q[1] * H); });
         if (path.length === 2) path.push(path[0] + 0.1, path[1]); // 点だけの線は、ごく短い線にする
         var n = parseInt(s.color.slice(1), 16);
-        list.push({ r: ((n >> 16) & 255) / 255, g: ((n >> 8) & 255) / 255, b: (n & 255) / 255, hl: s.alpha < 1, width: s.w * W / 2, paths: [path] });
+        var shp = gnShape(path); if (shp) nShape++;
+        list.push({ r: ((n >> 16) & 255) / 255, g: ((n >> 8) & 255) / 255, b: (n & 255) / 255, hl: s.alpha < 1, width: s.w * W / 2, paths: [path], shape: shp });
         nPen++;
       });
       return { pdf: Math.floor(i / 100), pdfPage: (i % 100) + 1, w: W, h: H, strokes: list, texts: texts };
@@ -2075,6 +2112,7 @@ async function exportGoodnotes() {
     var data = GNX.build({ title: name, pdfs: pdfs, thumb: await makeThumb(), pages: gp });
     saveBlob([data], name.replace(/[\\/:*?"<>|]/g, '_') + '.goodnotes', w);
     alert('Goodnotes形式で書き出しました。\n' + items.length + 'ページ、線 ' + nPen + '本' +
+      (nShape ? '（うち図形 ' + nShape + '個は、Goodnotesの図形として入れました）' : '') +
       (nText ? '\n文字 ' + nText + '個（Goodnotesで書き換えられます）' : '') +
       (nOther ? '\n写真 ' + nOther + '個は、背景に焼き付けて入れました（Goodnotesでは動かせません）' : '') +
       '\n\n試験的な機能です。Goodnotesの更新で開けなくなることがあります。');
