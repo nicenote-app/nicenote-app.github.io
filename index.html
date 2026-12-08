@@ -265,7 +265,7 @@ var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
 var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
-var APP_VERSION = '35';
+var APP_VERSION = '36';
 var PDFJS_BASE = window.location.href.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + 'lib/pdfjs/'; // 完全なアドレスにする（PDFの部品は別の場所で動くため）
 // PDFを開く。フォントが埋め込まれていないPDF（日本語の小さな文字など）も表示できるように、
 // 文字コード表（CMap）と標準フォントの置き場所を渡す
@@ -1937,7 +1937,7 @@ function addInkAnnot(out, page, g, s) {
 }
 // 今のノートをPDFに組み立てる。penMode：'annot'（線を注釈として入れる）/ 'flat'（線も画像にする）/ 'none'（線は入れない）
 // 戻り値：{ bytes, geoms: 各ページの表示上の大きさ }
-async function buildPdf(penMode) {
+async function buildPdf(penMode, plain) { // plain：昔ながらの書き方で保存する（Goodnotes は新しい書き方のPDFを背景に出せない）
     var out = await PDFLib.PDFDocument.create();
     var srcCache = {}, S = 2, flatten = (penMode === 'flat'), geoms = [];
     for (var i = 0; i < items.length; i++) {
@@ -1975,7 +1975,7 @@ async function buildPdf(penMode) {
       }
       if (penMode === 'annot') list.forEach(function (s) { if (s.type === 'pen' && s.pts.length) addInkAnnot(out, page, g, s); });
     }
-    return { bytes: await out.save(), geoms: geoms };
+    return { bytes: await out.save({ useObjectStreams: !plain }), geoms: geoms };
 }
 async function exportPdf() {
   if (!items.length) { alert('ページがありません'); return; }
@@ -2019,7 +2019,7 @@ async function exportGoodnotes() {
   if (typeof GNX === 'undefined') { alert('書き出し用の部品がありません。アプリを更新してください'); return; }
   var w = ('download' in document.createElement('a')) ? null : window.open('', '_blank');
   try {
-    var built = await buildPdf('none'), nPen = 0, nOther = 0, K = 11 / 6; // Goodnotesは、PDFの大きさの 11/6 倍の座標を使う
+    var built = await buildPdf('none', true), nPen = 0, nOther = 0, K = 11 / 6; // Goodnotesは、PDFの大きさの 11/6 倍の座標を使う
     var gp = items.map(function (it, i) {
       var g = built.geoms[i], W = g.dispW * K, H = g.dispH * K, list = [];
       (strokes[it.id] || []).forEach(function (s) {
@@ -2043,7 +2043,7 @@ async function exportGoodnotes() {
         var part = await PDFLib.PDFDocument.create(), idx = [];
         for (var q = st; q < Math.min(st + 100, items.length); q++) idx.push(q);
         (await part.copyPages(whole, idx)).forEach(function (pg) { part.addPage(pg); });
-        pdfs.push({ data: await part.save(), count: idx.length });
+        pdfs.push({ data: await part.save({ useObjectStreams: false }), count: idx.length });
       }
     }
     var name = notebooks[active].name;
