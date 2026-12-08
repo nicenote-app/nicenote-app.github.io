@@ -271,8 +271,8 @@ window.onerror = function (msg, src, line) {
 <!-- PDFの部品は、このサイト自身に置いたものを読む（外部のサーバーに頼らないため）。古いSafari（iOS 12など）でも動く legacy ビルド -->
 <script src="lib/pdfjs/pdf.min.js"></script>
 <script src="lib/pdf-lib/pdf-lib.min.js"></script>
-<script src="lib/goodnotes-import.js?v=44"></script>
-<script src="lib/goodnotes-export.js?v=44"></script>
+<script src="lib/goodnotes-import.js?v=45"></script>
+<script src="lib/goodnotes-export.js?v=45"></script>
 <script>
 if (typeof pdfjsLib === 'undefined') throw new Error('PDF.jsを読み込めませんでした。通信を確認してください');
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdfjs/pdf.worker.min.js';
@@ -282,7 +282,7 @@ var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
 var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
-var APP_VERSION = '44';
+var APP_VERSION = '45';
 var PDFJS_BASE = window.location.href.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + 'lib/pdfjs/'; // 完全なアドレスにする（PDFの部品は別の場所で動くため）
 // PDFを開く。フォントが埋め込まれていないPDF（日本語の小さな文字など）も表示できるように、
 // 文字コード表（CMap）と標準フォントの置き場所を渡す
@@ -514,6 +514,9 @@ function renderSettings() {
     '<select onchange="prefs.palm=this.value;scheduleSave()">' + [['off', 'オフ'], ['palm', 'オン（書いている間、手や大きなタッチを無視）'], ['pencil', 'Apple Pencilでだけ書く（指はスクロール）']].map(function (o) {
       return '<option value="' + o[0] + '"' + (prefs.palm === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
     }).join('') + '</select>' +
+    '<h3>筆圧</h3>' +
+    '<button onclick="prefs.pressure=!prefs.pressure;renderSettings();scheduleSave()">筆圧で線の太さを変える：' + (prefs.pressure ? 'オン' : 'オフ') + '</button>' +
+    '<div class="note">オンにすると、ペンで書くとき、強く押すと太く、弱く押すと細くなります。Apple Pencilなど、筆圧を測れるペンと機種でだけ働きます（指や、筆圧のないタッチペンでは太さは変わりません）。蛍光ペンと図形には使いません。オフにしても、すでに筆圧つきで書いた線はそのままです。</div>' +
     '<h3>道具の表示と並び順</h3>' +
     prefs.tools.map(function (t, i) {
       return '<div class="srow"><span class="sname">' + toolName(t.k) + '</span>' +
@@ -1475,12 +1478,20 @@ function paintItem(ctx, s, W, H) {
   } else {
     ctx.strokeStyle = inkColor(s.color); ctx.lineWidth = s.w * W;
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    ctx.beginPath();
-    var p0 = s.pts[0];
-    ctx.moveTo(p0[0] * W, p0[1] * H);
-    if (s.pts.length === 1) ctx.lineTo(p0[0] * W, p0[1] * H);
-    for (var k = 1; k < s.pts.length; k++) ctx.lineTo(s.pts[k][0] * W, s.pts[k][1] * H);
-    ctx.stroke();
+    var p0 = s.pts[0], k;
+    if (hasPr(s)) { // 筆圧つきの線：点と点の間ごとに太さを変えて描く
+      if (s.pts.length === 1) { ctx.lineWidth = s.w * W * prF(p0); ctx.beginPath(); ctx.moveTo(p0[0] * W, p0[1] * H); ctx.lineTo(p0[0] * W, p0[1] * H); ctx.stroke(); }
+      for (k = 1; k < s.pts.length; k++) {
+        ctx.lineWidth = s.w * W * (prF(s.pts[k - 1]) + prF(s.pts[k])) / 2;
+        ctx.beginPath(); ctx.moveTo(s.pts[k - 1][0] * W, s.pts[k - 1][1] * H); ctx.lineTo(s.pts[k][0] * W, s.pts[k][1] * H); ctx.stroke();
+      }
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(p0[0] * W, p0[1] * H);
+      if (s.pts.length === 1) ctx.lineTo(p0[0] * W, p0[1] * H);
+      for (k = 1; k < s.pts.length; k++) ctx.lineTo(s.pts[k][0] * W, s.pts[k][1] * H);
+      ctx.stroke();
+    }
   }
   ctx.globalAlpha = 1;
 }
@@ -1776,16 +1787,26 @@ function finishLasso() {
   }
   redrawStrokes();
 }
+// 筆圧：点の3つ目の値（0〜1）。ない点は太さそのまま
+function hasPr(s) { return s.type === 'pen' && !(s.alpha < 1) && s.pts.length > 0 && s.pts[0].length > 2; }
+function prF(q) { return q.length > 2 ? 0.35 + 1.5 * Math.max(0, Math.min(1, q[2])) : 1; } // 太さの倍率（0.35〜1.85倍。筆圧0.43でちょうど1倍）
+function prAvg(s) { if (!hasPr(s)) return 1; var t = 0; s.pts.forEach(function (q) { t += prF(q); }); return t / s.pts.length; }
+function keepPr(q, x, y) { return q.length > 2 ? [x, y, q[2]] : [x, y]; } // 点を動かしても筆圧は残す
+function touchPr(t) { // このタッチの筆圧（使わないときは null）。指で筆圧を測れない機種では 0 か 1 しか来ないので使わない
+  var f = t.force;
+  if (!prefs.pressure || tool !== 'pen' || !(f > 0) || !(t.touchType === 'stylus' || f < 1)) return null;
+  return Math.round(Math.min(1, f) * 1000) / 1000;
+}
 function moveSel(dx, dy) {
   sel.forEach(function (s) {
-    if (s.type === 'pen') s.pts = s.pts.map(function (q) { return [q[0] + dx, q[1] + dy]; });
+    if (s.type === 'pen') s.pts = s.pts.map(function (q) { return keepPr(q, q[0] + dx, q[1] + dy); });
     else { s.x += dx; s.y += dy; }
   });
 }
 function scaleSel(ox, oy, f) { // 原点(ox,oy)を中心に f 倍する
   sel.forEach(function (s) {
     if (s.type === 'pen') {
-      s.pts = s.pts.map(function (q) { return [ox + (q[0] - ox) * f, oy + (q[1] - oy) * f]; });
+      s.pts = s.pts.map(function (q) { return keepPr(q, ox + (q[0] - ox) * f, oy + (q[1] - oy) * f); });
       s.w *= f;
     } else {
       s.x = ox + (s.x - ox) * f; s.y = oy + (s.y - oy) * f;
@@ -1801,7 +1822,7 @@ function selRotate() { // 選択したものを右に90度回す（文字は位�
   function rot(x, y) { return [cx - (y - cy), cy + (x - cx)]; }
   sel.forEach(function (s) {
     if (s.type === 'pen') {
-      s.pts = s.pts.map(function (q) { var r = rot(q[0] * displayW, q[1] * displayH); return [r[0] / displayW, r[1] / displayH]; });
+      s.pts = s.pts.map(function (q) { var r = rot(q[0] * displayW, q[1] * displayH); return keepPr(q, r[0] / displayW, r[1] / displayH); });
     } else {
       var ib = itemBox(s), c = rot(ib.x + ib.w / 2, ib.y + ib.h / 2);
       if (s.type === 'image') {
@@ -1858,7 +1879,7 @@ function selPaste() {
   snapshot();
   var list = JSON.parse(clipboard);
   list.forEach(function (s) { // 少しずらして貼り付け
-    if (s.type === 'pen') s.pts = s.pts.map(function (q) { return [q[0] + 0.02, q[1] + 0.02]; });
+    if (s.type === 'pen') s.pts = s.pts.map(function (q) { return keepPr(q, q[0] + 0.02, q[1] + 0.02); });
     else { s.x += 0.02; s.y += 0.02; }
   });
   Array.prototype.push.apply(curStrokes(), list);
@@ -1945,6 +1966,8 @@ stage.addEventListener('touchstart', function (e) {
     current = { type: 'pen', color: (items[i].blank && items[i].bg) || '#ffffff', w: Math.max(8, widthPx * 2.5) * 2 / displayW, alpha: 1, pts: [p] };
     redrawStrokes(); return;
   }
+  var pr0 = hl ? null : touchPr(t);
+  if (pr0 !== null) p.push(pr0);
   current = { type: 'pen', color: hl ? hlColor : color, w: (hl ? widthPx * 4 : widthPx) / displayW, alpha: hl ? 0.35 : 1, pts: [p] };
   if (tool === 'shape' && shapeKind !== 'auto') current.start = [px, py]; // ドラッグで図形を作る
   redrawStrokes();
@@ -1983,11 +2006,12 @@ stage.addEventListener('touchmove', function (e) {
     current.pts = shapePts(shapeKind, current.start, [p[0] * displayW, p[1] * displayH]).map(function (q) { return [q[0] / displayW, q[1] / displayH]; });
     redrawStrokes(); return;
   }
+  if (current.pts[0].length > 2) { var prv = current.pts[current.pts.length - 1], prn = touchPr(t); p.push(prn === null ? prv[2] : Math.round((prv[2] * 0.6 + prn * 0.4) * 1000) / 1000); } // 急な変化をならす
   current.pts.push(p);
   if (current.alpha < 1) { redrawStrokes(); return; }
   var a = current.pts[current.pts.length - 2];
   dctx.strokeStyle = prefs.pdark ? (paintDark = true, inkColor(current.color)) : current.color; paintDark = false;
-  dctx.lineWidth = current.w * displayW;
+  dctx.lineWidth = current.w * displayW * (prF(a) + prF(p)) / 2;
   dctx.lineCap = 'round'; dctx.lineJoin = 'round';
   dctx.beginPath(); dctx.moveTo(a[0] * displayW, a[1] * displayH); dctx.lineTo(p[0] * displayW, p[1] * displayH); dctx.stroke();
 }, { passive: false });
@@ -2102,7 +2126,7 @@ function n2(v) { return (Math.round(v * 100) / 100).toString(); }
 // 線を「PDFの注釈（手書き）」として入れる。ほかのPDFアプリで1本ずつ扱え、拡大してもぼやけない
 function addInkAnnot(out, page, g, s) {
   var ctx = out.context, P = s.pts.map(function (q) { return g.pt(q[0], q[1]); });
-  var w = Math.max(0.3, s.w * g.dispW), m = w / 2 + 1;
+  var w = Math.max(0.3, s.w * g.dispW), m = w * (hasPr(s) ? 1.85 : 1) / 2 + 1;
   var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, flat = [];
   P.forEach(function (q) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); flat.push(Number(n2(q[0])), Number(n2(q[1]))); });
   var rect = [x0 - m, y0 - m, x1 + m, y1 + m].map(function (v) { return Number(n2(v)); });
@@ -2113,6 +2137,12 @@ function addInkAnnot(out, page, g, s) {
   if (P.length === 1) c += n2(P[0][0] + 0.1) + ' ' + n2(P[0][1]) + ' l '; // 点だけの線：ごく短い線にして丸い点として描く
   for (var i = 1; i < P.length; i++) c += n2(P[i][0]) + ' ' + n2(P[i][1]) + ' l ';
   c += 'S Q';
+  if (hasPr(s) && P.length > 1) { // 筆圧つきの線：見た目は、点と点の間ごとに太さを変えて描く（注釈としての太さは平均）
+    c = 'q /GS0 gs ' + rgb.join(' ') + ' RG 1 J 1 j ';
+    for (i = 1; i < P.length; i++) c += n2(w * (prF(s.pts[i - 1]) + prF(s.pts[i])) / 2) + ' w ' + n2(P[i - 1][0]) + ' ' + n2(P[i - 1][1]) + ' m ' + n2(P[i][0]) + ' ' + n2(P[i][1]) + ' l S ';
+    c += 'Q';
+    w = w * prAvg(s);
+  }
   var gs = (alpha < 1) ? { CA: alpha, BM: 'Multiply' } : { CA: 1 }; // 蛍光ペンは下の文字が透けるように重ねる
   var ap = ctx.register(ctx.stream(c, { Type: 'XObject', Subtype: 'Form', BBox: rect, Resources: { ExtGState: { GS0: gs } } }));
   var annot = ctx.obj({ Type: 'Annot', Subtype: 'Ink', Rect: rect, InkList: [flat], C: rgb, CA: alpha, BS: { W: Number(n2(w)), S: 'S' }, Border: [0, 0, Number(n2(w))], F: 4, AP: { N: ap } });
@@ -2270,7 +2300,7 @@ async function exportGoodnotes() {
         if (path.length === 2) path.push(path[0] + 0.1, path[1]); // 点だけの線は、ごく短い線にする
         var n = parseInt(s.color.slice(1), 16);
         var shp = gnShape(path); if (shp) nShape++;
-        list.push({ r: ((n >> 16) & 255) / 255, g: ((n >> 8) & 255) / 255, b: (n & 255) / 255, hl: s.alpha < 1, width: s.w * W / 2, paths: [path], shape: shp });
+        list.push({ r: ((n >> 16) & 255) / 255, g: ((n >> 8) & 255) / 255, b: (n & 255) / 255, hl: s.alpha < 1, width: s.w * W / 2 * prAvg(s), paths: [path], shape: shp });
         nPen++;
       });
       return { pdf: Math.floor(i / 100), pdfPage: (i % 100) + 1, w: W, h: H, strokes: list, texts: texts };
