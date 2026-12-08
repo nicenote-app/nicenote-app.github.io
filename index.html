@@ -292,8 +292,8 @@ window.onerror = function (msg, src, line) {
 <!-- PDFの部品は、このサイト自身に置いたものを読む（外部のサーバーに頼らないため）。古いSafari（iOS 12など）でも動く legacy ビルド -->
 <script src="lib/pdfjs/pdf.min.js"></script>
 <script src="lib/pdf-lib/pdf-lib.min.js"></script>
-<script src="lib/goodnotes-import.js?v=49"></script>
-<script src="lib/goodnotes-export.js?v=49"></script>
+<script src="lib/goodnotes-import.js?v=50"></script>
+<script src="lib/goodnotes-export.js?v=50"></script>
 <script>
 if (typeof pdfjsLib === 'undefined') throw new Error('PDF.jsを読み込めませんでした。通信を確認してください');
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdfjs/pdf.worker.min.js';
@@ -303,7 +303,7 @@ var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
 var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
-var APP_VERSION = '49';
+var APP_VERSION = '50';
 var PDFJS_BASE = window.location.href.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + 'lib/pdfjs/'; // 完全なアドレスにする（PDFの部品は別の場所で動くため）
 // PDFを開く。フォントが埋め込まれていないPDF（日本語の小さな文字など）も表示できるように、
 // 文字コード表（CMap）と標準フォントの置き場所を渡す
@@ -1436,7 +1436,7 @@ function toggleSec(k) { var b = buckets()[k]; if (b && b.sec) { b.sec.fold = !b.
 // ---- ≡ をつまんで動かす（ページ：別の大へ入れる・並べ替える。大：大ごと並べ替える）
 var odrag = null;
 function odropAt(y) { // 指の位置から、落とす先を決める
-  var rows = document.getElementById('slist').querySelectorAll('.osec,.opg'), best = null, i;
+  var rows = document.getElementById('slist').querySelectorAll('.osec,.opg,.scell'), best = null, i;
   for (i = 0; i < rows.length; i++) { var r = rows[i].getBoundingClientRect(); if (y >= r.top && (y < r.bottom || i === rows.length - 1)) best = { el: rows[i], after: y > (r.top + r.bottom) / 2 }; }
   if (!best && rows.length) best = { el: rows[0], after: false };
   return best;
@@ -1454,8 +1454,11 @@ function omark(t) {
 }
 var olong = null, odragEndAt = 0, LONG_MS = 400; // 行を長押し（0.4秒）しても、つまんで動かせる
 function odragStart(row, y) {
-  var d = row.querySelector('.hd').getAttribute('data-drag'), r = row.getBoundingClientRect(), gh = row.cloneNode(true);
-  gh.id = 'oghost'; gh.style.width = r.width + 'px'; gh.style.left = r.left + 'px'; gh.style.top = r.top + 'px';
+  var hd = row.querySelector('.hd'), d = hd ? hd.getAttribute('data-drag') : 'p' + row.getAttribute('data-i'); // 「ページ」の一覧の行は、そのページを動かす
+  var r = row.getBoundingClientRect(), gh = row.cloneNode(true);
+  gh.id = 'oghost'; gh.style.width = r.width + 'px'; gh.style.left = r.left + 'px'; gh.style.top = r.top + 'px'; gh.style.margin = '0';
+  var c0 = row.querySelector('canvas'), c1 = gh.querySelector('canvas'); // 小さな絵は写し直す（複製しただけでは中身が空になる）
+  if (c0 && c1 && c0.width) { c1.width = c0.width; c1.height = c0.height; c1.getContext('2d').drawImage(c0, 0, 0); }
   document.body.appendChild(gh);
   odrag = { kind: d.charAt(0), n: Number(d.slice(1)), gh: gh, dy: y - r.top, to: null };
   row.className += ' dragging';
@@ -1464,8 +1467,8 @@ function olongClear() { if (olong) { clearTimeout(olong.timer); olong = null; } 
 document.getElementById('slist').addEventListener('touchstart', function (e) {
   olongClear();
   if (odrag || e.touches.length !== 1 || !e.target.closest) return;
-  var row = e.target.closest('.osec,.opg'), t = e.touches[0];
-  if (!row || !row.querySelector('.hd')) return; // 「大に入っていないページ」の行などは動かせない
+  var row = e.target.closest('.osec,.opg,.scell'), t = e.touches[0];
+  if (!row || (!row.querySelector('.hd') && row.className.indexOf('scell') < 0)) return; // 「大に入っていないページ」の行などは動かせない
   if (e.target.getAttribute('data-drag')) { e.preventDefault(); odragStart(row, t.clientY); return; } // ≡ はすぐ動かせる
   if (e.target.className === 'ob') return; // ✎ × は押すだけ
   olong = { x: t.clientX, y: t.clientY, timer: setTimeout(function () { // 動かさずに押し続けたら、つまんだことにする
@@ -1496,9 +1499,9 @@ function odragEnd(e) {
     if (!isSec && items[Number(t.el.getAttribute('data-i'))] === it) { renderSide(); return; }
     for (k = 0; k < bk.length; k++) { var at = bk[k].pages.indexOf(it); if (at >= 0) bk[k].pages.splice(at, 1); }
     if (isSec) bk[tb].pages.push(it); // 大の行に落とした：その大の最後に入れる
-    else {
-      var pos = bk[tb].pages.indexOf(items[Number(t.el.getAttribute('data-i'))]);
-      bk[tb].pages.splice(pos + (t.after ? 1 : 0), 0, it);
+    else { // ページの行に落とした：そのページの前か後ろ（同じ大の中）に入れる
+      var ref = items[Number(t.el.getAttribute('data-i'))], pos = -1;
+      for (k = 0; k < bk.length && pos < 0; k++) { pos = bk[k].pages.indexOf(ref); if (pos >= 0) bk[k].pages.splice(pos + (t.after ? 1 : 0), 0, it); }
     }
   } else {
     var top = (isSec && !t.after && tb === 1); // いちばん上の大の上半分：先頭の大にする
