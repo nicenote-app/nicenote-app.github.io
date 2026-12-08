@@ -265,7 +265,7 @@ var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
 var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
-var APP_VERSION = '36';
+var APP_VERSION = '37';
 var PDFJS_BASE = window.location.href.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + 'lib/pdfjs/'; // 完全なアドレスにする（PDFの部品は別の場所で動くため）
 // PDFを開く。フォントが埋め込まれていないPDF（日本語の小さな文字など）も表示できるように、
 // 文字コード表（CMap）と標準フォントの置き場所を渡す
@@ -1753,6 +1753,7 @@ stage.addEventListener('touchstart', function (e) {
   var i = pageIndexOf(e.target);
   if (i < 0 || !allowed(t)) return;
   e.preventDefault();
+  seqBlocked = true; // このタッチでは、ブラウザ自身のスクロールは働かなくなる
   activeId = t.identifier;
   activate(i);
   var p = pos(t), px = p[0] * displayW, py = p[1] * displayH;
@@ -1848,6 +1849,21 @@ function endTouch(e) {
 }
 stage.addEventListener('touchend', endTouch);
 stage.addEventListener('touchcancel', endTouch);
+
+// 書くモードの2本指スクロール。
+// 1本目の指で書き始めた時点でブラウザ自身のスクロールは止まるので、2本の指の真ん中の動きに合わせて自分で動かす。
+var seqBlocked = false, pan2 = null;
+stage.addEventListener('touchmove', function (e) {
+  if (mode !== 'edit' || !seqBlocked || activeId !== null || e.touches.length !== 2) { pan2 = null; return; }
+  var mx = (e.touches[0].clientX + e.touches[1].clientX) / 2, my = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+  if (pan2) { stage.scrollLeft -= mx - pan2[0]; stage.scrollTop -= my - pan2[1]; }
+  pan2 = [mx, my];
+  e.preventDefault();
+}, { passive: false });
+function endPan(e) { pan2 = null; if (!e.touches.length) seqBlocked = false; }
+stage.addEventListener('touchstart', function () { pan2 = null; }, { passive: true });
+stage.addEventListener('touchend', endPan);
+stage.addEventListener('touchcancel', endPan);
 
 // 文字ツール：タップで入力、既存の文字をタップで編集（空にすると削除）
 stage.addEventListener('click', function (e) {
