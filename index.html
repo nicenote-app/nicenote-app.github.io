@@ -391,8 +391,8 @@ window.onerror = function (msg, src, line) {
 <!-- PDFの部品は、このサイト自身に置いたものを読む（外部のサーバーに頼らないため）。古いSafari（iOS 12など）でも動く legacy ビルド -->
 <script src="lib/pdfjs/pdf.min.js"></script>
 <script src="lib/pdf-lib/pdf-lib.min.js"></script>
-<script src="lib/goodnotes-import.js?v=61"></script>
-<script src="lib/goodnotes-export.js?v=61"></script>
+<script src="lib/goodnotes-import.js?v=62"></script>
+<script src="lib/goodnotes-export.js?v=62"></script>
 <script>
 if (typeof pdfjsLib === 'undefined') throw new Error('PDF.jsを読み込めませんでした。通信を確認してください');
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdfjs/pdf.worker.min.js';
@@ -402,7 +402,7 @@ var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
 var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
-var APP_VERSION = '61';
+var APP_VERSION = '62';
 var PDFJS_BASE = window.location.href.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + 'lib/pdfjs/'; // 完全なアドレスにする（PDFの部品は別の場所で動くため）
 // PDFを開く。フォントが埋め込まれていないPDF（日本語の小さな文字など）も表示できるように、
 // 文字コード表（CMap）と標準フォントの置き場所を渡す
@@ -2297,6 +2297,20 @@ function redo() {
 }
 
 // ---------- 消しゴム ----------
+function ptSegDist(px, py, ax, ay, bx, by) { // 点(px,py)から線分ABまでの距離
+  var dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy, t = l2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2)) : 0;
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+var lastErase = null;
+// 消しゴムを動かした道すじぜんぶを消す（指が速くても、とびとびにならないように）
+function eraseTo(p) {
+  var r = Math.max(8, widthPx * 2.5);
+  if (lastErase) {
+    var d = Math.hypot((p[0] - lastErase[0]) * displayW, (p[1] - lastErase[1]) * displayH), n = Math.ceil(d / (r / 2));
+    for (var k = 1; k < n; k++) eraseAt([lastErase[0] + (p[0] - lastErase[0]) * k / n, lastErase[1] + (p[1] - lastErase[1]) * k / n]);
+  }
+  eraseAt(p); lastErase = p;
+}
 function eraseAt(p) {
   var list = curStrokes();
   var px = p[0] * displayW, py = p[1] * displayH;
@@ -2308,22 +2322,37 @@ function eraseAt(p) {
       return;
     }
     if (eraseMode === 'hl' && !(s.alpha < 1)) { out.push(s); return; } // 蛍光ペンだけ消す
-    var inside = s.pts.map(function (q) {
-      var dx = (q[0] - p[0]) * displayW, dy = (q[1] - p[1]) * displayH;
-      var rr = r + s.w * displayW / 2;
-      return dx * dx + dy * dy < rr * rr;
-    });
-    if (!inside.some(function (v) { return v; })) { out.push(s); return; }
+    var rr = r + s.w * displayW / 2, touched = false, i;
+    for (i = 0; i < s.pts.length && !touched; i++) { // 点だけでなく、点と点の間の線も調べる（粗い線でも、触れた所だけが消えるように）
+      var q0 = s.pts[i], q1 = s.pts[i + 1] || q0;
+      if (ptSegDist(px, py, q0[0] * displayW, q0[1] * displayH, q1[0] * displayW, q1[1] * displayH) < rr) touched = true;
+    }
+    if (!touched) { out.push(s); return; }
     changed = true;
     if (eraseMode !== 'area') return; // 線ごと消す
-    var seg = []; // 触れた所だけ：触れた点を抜いて、残りを分割する
-    for (var i = 0; i < s.pts.length; i++) {
-      if (inside[i]) {
-        if (seg.length >= 2) out.push({ type: 'pen', color: s.color, w: s.w, alpha: s.alpha, pts: seg });
-        seg = [];
-      } else seg.push(s.pts[i]);
+    var dense = []; // 線を細かく刻んでから、円の中だけを抜く（切り口が、消しゴムの形にそろう）
+    for (i = 0; i < s.pts.length; i++) {
+      var a0 = s.pts[i], a1 = s.pts[i + 1];
+      dense.push(a0);
+      if (a1) {
+        var n = Math.ceil(Math.hypot((a1[0] - a0[0]) * displayW, (a1[1] - a0[1]) * displayH) / 2.5);
+        for (var k = 1; k < n; k++) {
+          var t = k / n, np = [a0[0] + (a1[0] - a0[0]) * t, a0[1] + (a1[1] - a0[1]) * t];
+          if (a0.length > 2 && a1.length > 2) np.push(a0[2] + (a1[2] - a0[2]) * t);
+          dense.push(np);
+        }
+      }
     }
-    if (seg.length >= 2) out.push({ type: 'pen', color: s.color, w: s.w, alpha: s.alpha, pts: seg });
+    function piece(pts) { var o = {}; for (var key in s) if (key !== 'pts') o[key] = s[key]; o.pts = pts; return o; } // 色・太さ・えんぴつ/万年筆などの性質を、そのまま引き継ぐ
+    var seg = [];
+    for (i = 0; i < dense.length; i++) {
+      var dx = (dense[i][0] - p[0]) * displayW, dy = (dense[i][1] - p[1]) * displayH;
+      if (dx * dx + dy * dy < rr * rr) {
+        if (seg.length >= 2) out.push(piece(seg));
+        seg = [];
+      } else seg.push(dense[i]);
+    }
+    if (seg.length >= 2) out.push(piece(seg));
   });
   if (changed) { strokes[curId()] = out; redrawStrokes(); }
   eraseAnnAt(p, r);
@@ -2728,7 +2757,7 @@ stage.addEventListener('touchstart', function (e) {
     redrawStrokes();
     return;
   }
-  if (tool === 'eraser' && eraseMode !== 'tape') { snapshot(); eraseSnap = true; eraseAt(p); return; }
+  if (tool === 'eraser' && eraseMode !== 'tape') { snapshot(); eraseSnap = true; lastErase = null; eraseTo(p); return; }
   var hl = (tool === 'hl');
   if (tool === 'eraser') { // 修正テープ：用紙の色の太い線でかくす（消せないPDFの中身にも使える）
     current = { type: 'pen', color: (items[i].blank && items[i].bg) || '#ffffff', w: Math.max(8, widthPx * 2.5) * 2 / displayW, alpha: 1, pts: [p] };
@@ -2769,7 +2798,7 @@ stage.addEventListener('touchmove', function (e) {
     redrawStrokes();
     return;
   }
-  if (tool === 'eraser' && eraseMode !== 'tape') { eraseAt(p); return; }
+  if (tool === 'eraser' && eraseMode !== 'tape') { eraseTo(p); return; }
   if (!current || current.snapped) return;
   if (current.type === 'tape' || current.type === 'link') { // テープ・リンクの大きさを、ドラッグに合わせる（割合の単位はほかの画像と同じ）
     var sx = current.start[0] / displayW, sy = current.start[1] / displayH;
