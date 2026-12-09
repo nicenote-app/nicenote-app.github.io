@@ -391,8 +391,8 @@ window.onerror = function (msg, src, line) {
 <!-- PDFの部品は、このサイト自身に置いたものを読む（外部のサーバーに頼らないため）。古いSafari（iOS 12など）でも動く legacy ビルド -->
 <script src="lib/pdfjs/pdf.min.js"></script>
 <script src="lib/pdf-lib/pdf-lib.min.js"></script>
-<script src="lib/goodnotes-import.js?v=66"></script>
-<script src="lib/goodnotes-export.js?v=66"></script>
+<script src="lib/goodnotes-import.js?v=67"></script>
+<script src="lib/goodnotes-export.js?v=67"></script>
 <script>
 if (typeof pdfjsLib === 'undefined') throw new Error('PDF.jsを読み込めませんでした。通信を確認してください');
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdfjs/pdf.worker.min.js';
@@ -402,7 +402,7 @@ var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
 var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
-var APP_VERSION = '66';
+var APP_VERSION = '67';
 var PDFJS_BASE = window.location.href.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + 'lib/pdfjs/'; // 完全なアドレスにする（PDFの部品は別の場所で動くため）
 // PDFを開く。フォントが埋め込まれていないPDF（日本語の小さな文字など）も表示できるように、
 // 文字コード表（CMap）と標準フォントの置き場所を渡す
@@ -2182,7 +2182,9 @@ function paintBase(ctx, s, W, H) {
   paintItem2(ctx, s, W, H);
 }
 // 消しゴムで消した線：線は切らずに丸ごと持っておき、描くときに、消しゴムの通ったあとを丸くくり抜く（切り口は、どの向きでも継ぎ目なく、なめらか）
-var eraScratch = null;
+var eraScratch = null, eraCache = new WeakMap(), eraCacheN = 0;
+function eraSig(s, W, H, k) { var e = s.er, last = e[e.length - 1], q0 = s.pts[0], q1 = s.pts[s.pts.length - 1];
+  return [e.length, last.length, last[last.length - 1], last[last.length - 2], s.pts.length, q0[0], q0[1], q1[0], q1[1], s.w, s.color, s.alpha, s.kind, s.cs, s.ce, paintDark, W, H, k].join('|'); }
 function paintErased(ctx, s, W, H) {
   var k = 1, m, n = s.pts.length, i;
   try { if (ctx.getTransform) { m = ctx.getTransform(); k = Math.hypot(m.a, m.b); } else if (ctx.canvas && ctx.canvas.width) k = ctx.canvas.width / W; } catch (e) {}
@@ -2194,9 +2196,13 @@ function paintErased(ctx, s, W, H) {
   if (bw < 1 || bh < 1) return;
   var pw = Math.ceil(bw * k), ph = Math.ceil(bh * k);
   if (pw > 4096 || ph > 4096) { var sh = Math.min(4096 / pw, 4096 / ph); k *= sh; pw = Math.ceil(bw * k); ph = Math.ceil(bh * k); }
-  if (!eraScratch) eraScratch = document.createElement('canvas');
-  eraScratch.width = pw; eraScratch.height = ph; // 大きさを入れ直すと、中身が空になる
-  var t = eraScratch.getContext('2d');
+  var sig = eraSig(s, W, H, k), hit = eraCache.get(s);
+  if (hit && hit.sig === sig) { ctx.globalAlpha = 1; ctx.drawImage(hit.c, 0, 0, pw, ph, x0, y0, pw / k, ph / k); return; } // 前に作った絵を使い回す
+  var keep = pw * ph <= 1500000, cv; // 小さめのものだけ、とっておく
+  if (keep) { if (eraCacheN + pw * ph > 12000000) { eraCache = new WeakMap(); eraCacheN = 0; } cv = document.createElement('canvas'); eraCacheN += pw * ph; }
+  else { if (!eraScratch) eraScratch = document.createElement('canvas'); cv = eraScratch; }
+  cv.width = pw; cv.height = ph; // 大きさを入れ直すと、中身が空になる
+  var t = cv.getContext('2d');
   t.setTransform(k, 0, 0, k, -x0 * k, -y0 * k);
   paintBase(t, s, W, H);
   t.globalCompositeOperation = 'destination-out'; t.globalAlpha = 1;
@@ -2207,8 +2213,9 @@ function paintErased(ctx, s, W, H) {
     t.lineTo(e[e.length - 2] * W + 0.02, e[e.length - 1] * H + 0.02); // 点だけのときも、丸く抜けるように
     t.stroke();
   });
+  if (keep) eraCache.set(s, { sig: sig, c: cv });
   ctx.globalAlpha = 1;
-  ctx.drawImage(eraScratch, 0, 0, pw, ph, x0, y0, pw / k, ph / k);
+  ctx.drawImage(cv, 0, 0, pw, ph, x0, y0, pw / k, ph / k);
 }
 // 書き出し用：くり抜きを、実際に線を切った形にする（PDFの注釈など、くり抜けない形式のため）
 function bakeStroke(s, W, H) {
@@ -2310,6 +2317,12 @@ function redrawStrokes(i) { // i番目のページの書き込みを描き直す
     drawLassoOverlay(pg);
   }
   paintDark = false;
+}
+var redrawPending = -1;
+function scheduleRedraw() { // 指の動きが速くても、描き直しは1コマに1回だけ
+  if (redrawPending >= 0) return;
+  redrawPending = cur;
+  requestAnimationFrame(function () { var i = redrawPending; redrawPending = -1; if (pages[i]) redrawStrokes(i); });
 }
 function activate(i) { // 操作するページを「今のページ」にする
   if (i !== cur) { var old = cur; cur = i; clearSel(); redrawStrokes(old); updateInfo(); }
@@ -2443,7 +2456,7 @@ function eraseAt(p, a) {
     }
     out.push(s);
   });
-  if (changed) { strokes[curId()] = out; redrawStrokes(); }
+  if (changed) { strokes[curId()] = out; scheduleRedraw(); }
   var an = Math.max(1, Math.ceil(Math.hypot(px - ax, py - ay) / Math.max(r, 10)));
   for (var w = 0; w <= an; w++) eraseAnnAt([a[0] + (p[0] - a[0]) * w / an, a[1] + (p[1] - a[1]) * w / an], r); // PDFに元からある書き込み
 }
