@@ -40,6 +40,26 @@ body.edit #tools,body.edit #opts{display:flex}
 .sw{width:28px;height:28px;border-radius:50%;border:3px solid #555 !important;padding:0 !important;margin-right:4px}
 .sw.on{border-color:#fff !important}
 #opts input[type=range]{width:110px;flex:none}
+/* ツールバーの左の ⠿ をつまむと、好きな場所へ動かせる（浮いた状態） */
+.grip{flex:none;width:22px;height:34px;display:flex;align-items:center;justify-content:center;color:#bbb;font-size:18px;touch-action:none;user-select:none;-webkit-user-select:none;margin-right:4px}
+.bar.floating{right:auto !important;bottom:auto !important;box-shadow:0 3px 12px rgba(0,0,0,.45);border-radius:10px;z-index:12}
+/* 縦に並べる（浮いたツールバーだけ） */
+.bar.vert{flex-direction:column;align-items:center;height:auto !important;max-height:calc(100vh - 16px);overflow-x:hidden;overflow-y:auto;white-space:normal;padding:4px 0}
+.bar.vert > *{margin-right:0;margin-bottom:4px}
+.bar.vert .sep{width:28px;height:1px;margin:2px 0}
+.bar.vert .tg{flex-direction:column}
+.bar.vert .tg > *{margin-right:0;margin-bottom:4px}
+.bar.vert .grip{width:100%;height:20px}
+/* 文字を隠して、アイコンだけで並べる */
+#tools.icons .tn{display:none}
+#tools.icons .tb{height:42px;width:46px}
+#tEdBtn{width:40px;font-size:22px;color:#ddd}
+/* 道具の編集画面 */
+#tEd{position:fixed;right:8px;top:150px;z-index:30;background:#333;border-radius:12px;padding:8px;display:none;grid-template-columns:repeat(4,52px);gap:6px;box-shadow:0 3px 14px rgba(0,0,0,.5)}
+.te{width:52px;height:44px;border-radius:8px;background:#555;color:#fff;font-size:17px;padding:0;display:flex;align-items:center;justify-content:center;border:0}
+.te.on{background:#7cb8ff;color:#000}
+.te.off{background:#2a2a2a;color:#888}
+.te svg{width:24px;height:24px}
 #stage{position:absolute;top:44px;bottom:0;left:0;right:0;overflow:auto;-webkit-overflow-scrolling:touch}
 body.edit #stage{top:140px}
 #col{padding:10px 0 40px}
@@ -128,9 +148,6 @@ body.dark #lib .card{background:#3a3a3a}
 #lib .card .cv{height:96px;border-bottom:8px solid #888}
 #lib .card .ct{padding:6px 8px;font-size:13px;line-height:1.5}
 #lib .card button{margin:0 4px 6px 8px;padding:3px 7px;font-size:12px}
-#laser{display:none;position:fixed;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;background:rgba(255,30,30,.85);box-shadow:0 0 12px 4px rgba(255,0,0,.55);pointer-events:none;z-index:45}
-#mag{display:none;position:fixed;top:150px;right:8px;width:240px;height:240px;border:2px solid #333;border-radius:8px;background:#fff;overflow:hidden;pointer-events:none;z-index:30;box-shadow:0 2px 10px rgba(0,0,0,.4)}
-#mag canvas{width:240px;height:240px;display:block}
 #stk{display:none;position:fixed;left:0;right:0;bottom:0;background:#fff;padding:8px;z-index:30;box-shadow:0 -2px 8px rgba(0,0,0,.3)}
 body.bottom #stk{bottom:44px}
 #stk button{font-size:26px;width:52px;height:52px;margin:3px;background:#f4f4f4;border:1px solid #ccc;border-radius:8px}
@@ -200,8 +217,6 @@ body.dark .cell.sel{background:#34507a}
   <button class="zb" onclick="setZoom(1)">＋</button>
   <button id="bMode" onclick="setMode(mode === 'read' ? 'edit' : 'read')">書く</button>
 </div>
-<div id="laser"></div>
-<div id="mag"><canvas id="magc" width="240" height="240"></canvas></div>
 <div id="stk"><button class="x" onclick="closeSticker()">閉じる</button><div id="stkBody"></div></div>
 <div id="menu">
   <label class="mi">PDFを追加<input type="file" id="file" accept="application/pdf" multiple style="display:none"></label>
@@ -213,8 +228,6 @@ body.dark .cell.sel{background:#34507a}
   <button class="mi" onclick="closeMenu();togglePanel()">ページ一覧・整理</button>
   <button class="mi" onclick="closeMenu();openFind()">しおり・ページ検索</button>
   <button class="mi" onclick="closeMenu();addBoard()">ホワイトボード（縦に長い白紙）を追加</button>
-  <button class="mi" id="bLaser" onclick="closeMenu();toggleLaser()">レーザーポインタ（保存されない赤い点）</button>
-  <button class="mi" id="bMag" onclick="closeMenu();toggleMag()">拡大窓（書いている場所を2.5倍で見る）</button>
   <button class="mi" onclick="closeMenu();openLib()">ノート一覧（表紙・フォルダ）</button>
   <button class="mi" id="bView" onclick="closeMenu();toggleView()">表示：縦スクロール</button>
   <button class="mi" id="bPdark" onclick="closeMenu();togglePdark()">ページを黒い背景にする（白黒反転）</button>
@@ -227,6 +240,7 @@ body.dark .cell.sel{background:#34507a}
   <button class="mi" onclick="closeMenu();toggleContact()">お問い合わせ</button>
 </div>
 <div class="bar" id="tools">
+  <span class="grip" data-bar="tools" aria-label="ツールバーを動かす">⠿</span>
   <button class="tb on" id="t_pen" data-k="pen" onclick="setTool('pen')"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg>ペン</button>
   <button class="tb" id="t_hl" data-k="hl" onclick="setTool('hl')"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13l8-9 4 4-8 9z"/><path d="M8 13l-3 6 7-2"/><path d="M3 21h8"/></svg>蛍光</button>
   <button class="tb" id="t_shape" data-k="shape" onclick="setTool('shape')"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="9" r="6"/><rect x="11" y="11" width="10" height="10"/></svg>図形</button>
@@ -244,6 +258,7 @@ body.dark .cell.sel{background:#34507a}
     <button class="tb" onclick="redo()"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 5l5 5-5 5M21 10H10a5 5 0 000 10h4"/></svg>やり直す</button></span>
 </div>
 <div class="bar" id="opts">
+  <span class="grip" data-bar="opts" aria-label="ツールバーを動かす">⠿</span>
   <span class="tg og" data-for="eraser"><select id="eraseMode" onchange="eraseMode=this.value">
     <option value="stroke">線ごと消す</option>
     <option value="area">触れた所だけ消す</option>
@@ -270,10 +285,10 @@ body.dark .cell.sel{background:#34507a}
     <button onclick="selRotate()">回転</button>
     <button onclick="selCrop()">切り抜き</button>
     <span class="sep"></span></span>
-  <span class="tg og" data-for="text"><span class="lbl">ページをタップして入力</span><span class="sep"></span></span>
-  <span class="tg og" data-for="pen hl shape text lasso"><span id="swatches"></span><button onclick="togglePicker()">＋色</button></span>
-  <span class="tg og" data-for="pen hl shape eraser lasso"><span class="lbl" id="wLbl">太さ</span><input type="range" id="rWidth" min="1" max="24" step="0.5" value="2.5" oninput="widthPx=Number(this.value);applySel('w')" onchange="applySelDone()"></span>
-  <span class="tg og" data-for="text lasso"><span class="lbl">文字の大きさ</span><input type="range" id="rText" min="10" max="60" step="1" value="18" oninput="textPx=Number(this.value);applySel('t')" onchange="applySelDone()"></span>
+  <span class="tg og" data-for="text"><span class="lbl" title="ページをタップして入力">👆</span><span class="sep"></span></span>
+  <span class="tg og" data-for="pen hl shape text lasso"><span id="swatches"></span><button onclick="togglePicker()" title="色を追加" aria-label="色を追加">🎨</button></span>
+  <span class="tg og" data-for="pen hl shape eraser lasso"><span class="lbl" id="wLbl" title="太さ"></span><input type="range" id="rWidth" min="1" max="24" step="0.5" value="2.5" oninput="widthPx=Number(this.value);applySel('w')" onchange="applySelDone()"></span>
+  <span class="tg og" data-for="text lasso"><span class="lbl" title="文字の大きさ"><svg viewBox="0 0 26 24" width="26" height="24" fill="currentColor"><text x="0" y="18" font-size="17" font-family="sans-serif">A</text><text x="15" y="20" font-size="11" font-family="sans-serif">a</text></svg></span><input type="range" id="rText" min="10" max="60" step="1" value="18" oninput="textPx=Number(this.value);applySel('t')" onchange="applySelDone()"></span>
 </div>
 <div id="hint"></div>
 <div id="side">
@@ -472,7 +487,7 @@ function setTool(t) {
   [].forEach.call(document.querySelectorAll('#opts .og'), function (el) {
     el.style.display = (el.getAttribute('data-for').split(' ').indexOf(t) >= 0) ? '' : 'none';
   });
-  document.getElementById('wLbl').textContent = (t === 'eraser') ? '消しゴムの大きさ' : '太さ';
+  var wl = document.getElementById('wLbl'); wl.innerHTML = (t === 'eraser') ? '<svg viewBox="0 0 24 24" width="24" height="24"><circle cx="12" cy="12" r="8" fill="currentColor"/></svg>' : '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M3 7h18" stroke-width="1"/><path d="M3 15h18" stroke-width="5"/></svg>'; wl.title = (t === 'eraser') ? '消しゴムの大きさ' : '太さ';
   clearSel();
   renderSwatches();
   if (pages.length) redrawStrokes();
@@ -602,6 +617,7 @@ function renderSettings() {
     '<button onclick="setPref(\'bottom\')">ツールバーの位置：' + (prefs.bottom ? '下' : '上') + '</button>' +
     '<button onclick="prefs.fshow=(prefs.fshow===false);placeFloat();renderSettings();scheduleSave()">戻る・進むの丸ボタン：' + (prefs.fshow === false ? '非表示' : '表示') + '</button>' +
     '<button onclick="prefs.fpos=null;placeFloat();scheduleSave()">丸ボタンの位置を元に戻す</button>' +
+    '<button onclick="prefs.bars=null;placeFloat();scheduleSave()">ツールバーを元の位置に戻す</button>' +
     '<h3>PDFの書き出し</h3>' +
     '<button onclick="prefs.flat=!prefs.flat;renderSettings();scheduleSave()">線の書き出し方：' + (prefs.flat ? '画像として焼き付ける' : '編集できる線（注釈）') + '</button>' +
     '<div class="note">「編集できる線」は、線を1本ずつPDFの注釈として入れます。拡大してもぼやけず、注釈に対応したアプリやナイスノートで1本ずつ消せます。「焼き付ける」は、どのアプリでも同じに見える画像として入れます。文字と写真は、どちらの場合も画像として入ります。</div>' +
@@ -1237,6 +1253,7 @@ function scrollToPage(i) {
 // 表示の切り替え：縦スクロール ⇔ 1ページずつ
 // 動かせる「戻る・進む」ボタン：タップでページ移動、長めに押してからドラッグで好きな場所へ
 function placeFloat() {
+  applyBars(); applyTools(); // ツールバーの位置・縦表示・道具の表示も、画面が変わったとき合わせる
   var show = (prefs.fshow !== false); // 縦スクロールでも1ページずつでも、いつも同じ場所に出す
   [['fPrev', 0.02, 0.5], ['fNext', 0.98, 0.5]].forEach(function (d) {
     var el = document.getElementById(d[0]);
@@ -1280,6 +1297,83 @@ function setupFloat(id, dir) {
   window.addEventListener('mouseup', up);
 }
 setupFloat('fPrev', -1); setupFloat('fNext', 1);
+// ツールバーを好きな場所へ：保存した場所（画面に対する割合）に置く。元に戻すと、いつもの上・下の段に戻る
+var BAR_W = function () { return prefs.vert ? 124 : Math.min(window.innerWidth - 8, 560); };
+function applyBars() {
+  ['tools', 'opts'].forEach(function (k) {
+    var el = document.getElementById(k), g = prefs.bars && prefs.bars[k];
+    if (!g) { el.classList.remove('floating', 'vert'); el.style.left = el.style.top = el.style.width = ''; return; }
+    var w = BAR_W(), x = Math.max(0, Math.min(window.innerWidth - w - 4, g[0] * window.innerWidth)), y = Math.max(0, Math.min(window.innerHeight - 50, g[1] * window.innerHeight));
+    el.classList.toggle('vert', !!prefs.vert); el.classList.add('floating'); el.style.width = w + 'px'; el.style.left = x + 'px'; el.style.top = y + 'px';
+  });
+}
+function setupBar(k) {
+  var el = document.getElementById(k), g = el.querySelector('.grip'), st = null;
+  function pt(e) { var t = e.touches ? (e.touches[0] || e.changedTouches[0]) : e; return [t.clientX, t.clientY]; }
+  function down(e) { e.preventDefault(); e.stopPropagation(); var p = pt(e), r = el.getBoundingClientRect(); st = { dx: p[0] - r.left, dy: p[1] - r.top, x: p[0], y: p[1], moved: false }; }
+  function move(e) {
+    if (!st) return;
+    e.preventDefault();
+    var p = pt(e);
+    if (!st.moved && Math.hypot(p[0] - st.x, p[1] - st.y) < 8) return; // 少し動かしてから浮かせる（つまんだだけなら変えない）
+    st.moved = true;
+    var w = BAR_W(), x = Math.max(0, Math.min(window.innerWidth - w - 4, p[0] - st.dx)), y = Math.max(0, Math.min(window.innerHeight - 50, p[1] - st.dy));
+    el.classList.toggle('vert', !!prefs.vert); el.classList.add('floating'); el.style.width = w + 'px'; el.style.left = x + 'px'; el.style.top = y + 'px';
+  }
+  function up(e) {
+    if (!st) return;
+    e.preventDefault();
+    if (st.moved) { prefs.bars = prefs.bars || {}; prefs.bars[k] = [parseFloat(el.style.left) / window.innerWidth, parseFloat(el.style.top) / window.innerHeight]; scheduleSave(); }
+    st = null;
+  }
+  g.addEventListener('touchstart', down, { passive: false });
+  g.addEventListener('touchmove', move, { passive: false });
+  g.addEventListener('touchend', up, { passive: false });
+  g.addEventListener('touchcancel', function () { st = null; });
+  g.addEventListener('mousedown', down);
+  window.addEventListener('mousemove', move);
+  window.addEventListener('mouseup', up);
+}
+setupBar('tools'); setupBar('opts');
+// 道具の文字：アイコンだけにできるように、文字を包んでおく
+[].forEach.call(document.querySelectorAll('#tools .tb'), function (el) {
+  [].forEach.call(el.childNodes, function (n) {
+    if (n.nodeType === 3 && n.textContent.trim()) { var sp = document.createElement('span'); sp.className = 'tn'; sp.textContent = n.textContent; el.replaceChild(sp, n); }
+  });
+});
+// 道具の「編集」ボタン（⚙）：表示する道具の選択・縦表示・文字を隠す、を一つの画面で
+var tEdBtn = document.createElement('button');
+tEdBtn.className = 'tb'; tEdBtn.id = 'tEdBtn'; tEdBtn.textContent = '⚙'; tEdBtn.setAttribute('aria-label', '道具の編集');
+tEdBtn.onclick = function () { toolEdOpen(); };
+document.getElementById('tools').appendChild(tEdBtn);
+function applyTools() { // 隠した道具を消し、文字のみ隠す設定を反映する
+  [].forEach.call(document.querySelectorAll('#tools .tb[data-k]'), function (el) {
+    el.style.display = (prefs.hideT && prefs.hideT[el.getAttribute('data-k')]) ? 'none' : '';
+  });
+  document.getElementById('tools').classList.toggle('icons', !!prefs.iconsOnly);
+}
+function toolEdOpen() {
+  var box = document.getElementById('tEd');
+  if (!box) { box = document.createElement('div'); box.id = 'tEd'; document.body.appendChild(box); }
+  var h = '';
+  [].forEach.call(document.querySelectorAll('#tools .tb[data-k]'), function (el) {
+    var k = el.getAttribute('data-k'), svg = el.querySelector('svg');
+    if (svg) h += '<button class="te ' + (prefs.hideT && prefs.hideT[k] ? 'off' : 'on') + '" onclick="toolEdToggle(\'' + k + '\',this)" aria-label="' + k + '">' + svg.outerHTML + '</button>';
+  });
+  h += '<button class="te ' + (prefs.vert ? 'on' : 'off') + '" onclick="toolEdVert(this)" aria-label="縦表示">⇅</button>';
+  h += '<button class="te ' + (prefs.iconsOnly ? 'on' : 'off') + '" onclick="toolEdIcons(this)" aria-label="文字を隠す">Aa</button>';
+  h += '<button class="te" onclick="toolEdClose()" aria-label="閉じる">✕</button>';
+  box.innerHTML = h; box.style.display = 'grid';
+}
+function toolEdClose() { var box = document.getElementById('tEd'); if (box) box.style.display = 'none'; }
+function toolEdToggle(k, btn) {
+  prefs.hideT = prefs.hideT || {}; prefs.hideT[k] = !prefs.hideT[k];
+  btn.className = 'te ' + (prefs.hideT[k] ? 'off' : 'on');
+  if (prefs.hideT[k] && tool === k) setTool('pen');
+  applyTools(); scheduleSave();
+}
+function toolEdVert(btn) { prefs.vert = !prefs.vert; btn.className = 'te ' + (prefs.vert ? 'on' : 'off'); applyBars(); scheduleSave(); }
+function toolEdIcons(btn) { prefs.iconsOnly = !prefs.iconsOnly; btn.className = 'te ' + (prefs.iconsOnly ? 'on' : 'off'); applyTools(); scheduleSave(); }
 // 表示は3通り：縦スクロール → 1ページずつ → 横スクロール → 縦スクロール…と順に切り替える
 var VIEW_LABEL = { scroll: '縦スクロール', single: '1ページずつ', hscroll: '横スクロール' }, VIEW_NEXT = { scroll: 'single', single: 'hscroll', hscroll: 'scroll' };
 function applyView() {
@@ -1297,7 +1391,7 @@ stage.addEventListener('mousedown', closeMenu);
 // 1ページずつ表示のとき、読み出しモードで左右スワイプするとページが変わる
 var swipe = null;
 stage.addEventListener('touchstart', function (e) {
-  swipe = (prefs.view === 'single' && !laserOn && mode === 'read' && zoom <= 1 && e.touches.length === 1 && !fromEdge(e.touches[0])) ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+  swipe = (prefs.view === 'single' && mode === 'read' && zoom <= 1 && e.touches.length === 1 && !fromEdge(e.touches[0])) ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
 }, { passive: true });
 stage.addEventListener('touchend', function (e) {
   if (!swipe || e.changedTouches.length !== 1) return;
@@ -1946,36 +2040,8 @@ function pgToNotebook(copy) {
 // 線 {type:'pen', color, w, alpha, pts} / 文字 {type:'text', color, size, x, y, text} / 画像 {type:'image', imgId, rot, x, y, wW, hW}
 // 座標・太さは表示幅に対する割合で持つ（拡大縮小や書き出しに対応）
 // ---------- レーザーポインタ・拡大窓・ステッカー・リンク・ホワイトボード ----------
-var laserOn = false, magOn = false, stickerChoice = '⭐';
+var stickerChoice = '⭐';
 var STICKERS = ['⭐', '❤️', '✅', '❗', '📌', '🌸', '☀️', '👍', '🎉', '📝', '💡', '🔥', '😊', '🎵'];
-function toggleLaser() {
-  laserOn = !laserOn;
-  document.getElementById('bLaser').textContent = laserOn ? 'レーザーポインタを止める' : 'レーザーポインタ（保存されない赤い点）';
-  document.getElementById('laser').style.display = 'none';
-  showHint(laserOn ? '指で触れた場所に赤い点が出ます（書いたり消したりはできません）' : 'レーザーを止めました', 2500);
-}
-function laserShow(e) { laserMoveTo(e); }
-function laserMoveTo(e) {
-  var t = e.touches[0], el = document.getElementById('laser');
-  if (!t) return;
-  el.style.display = 'block'; el.style.left = t.clientX + 'px'; el.style.top = t.clientY + 'px';
-}
-function toggleMag() {
-  magOn = !magOn;
-  document.getElementById('mag').style.display = magOn ? 'block' : 'none';
-  document.getElementById('bMag').textContent = magOn ? '拡大窓を閉じる' : '拡大窓（書いている場所を2.5倍で見る）';
-}
-// 書いている場所のまわりを2.5倍で見せる（書くのは、いつもどおりページの上です）
-function magAt(p) {
-  if (!magOn || mode !== 'edit' || !pages[cur] || !pages[cur].draw.width) return;
-  var pg = pages[cur], c = document.getElementById('magc'), x = c.getContext('2d'), k = pg.draw.width / pg.w, half = 48;
-  var cx = p[0] * pg.w, cy = p[1] * pg.h, sx = (cx - half) * k, sy = (cy - half) * k, sw = 2 * half * k;
-  x.fillStyle = '#fff'; x.fillRect(0, 0, 240, 240);
-  x.drawImage(pg.base, sx, sy, sw, sw, 0, 0, 240, 240);
-  x.drawImage(pg.draw, sx, sy, sw, sw, 0, 0, 240, 240);
-  x.strokeStyle = 'rgba(255,0,0,.8)'; x.lineWidth = 1;
-  x.beginPath(); x.moveTo(120, 108); x.lineTo(120, 132); x.moveTo(108, 120); x.lineTo(132, 120); x.stroke();
-}
 // リンク先を聞く：ページ番号か、Webページのアドレス
 function askLink() {
   var v = prompt('リンク先：ページ番号（例：3）か、Webページのアドレス（https://…）', '');
@@ -2531,7 +2597,6 @@ function cancelGesture() {
   redrawStrokes();
 }
 stage.addEventListener('touchstart', function (e) {
-  if (laserOn) { laserShow(e); e.preventDefault(); return; }
   if (mode !== 'edit' || tool === 'text') return;
   var t = e.changedTouches[0];
   if (activeId === null && e.touches.length === 1 && fromEdge(t)) return; // 左端からのスワイプはサイドバー用
@@ -2547,7 +2612,6 @@ stage.addEventListener('touchstart', function (e) {
   activeId = t.identifier;
   activate(i);
   var p = pos(t), px = p[0] * displayW, py = p[1] * displayH;
-  magAt(p);
   if (tool === 'sticker') { // ステッカー：押したところに、選んだ絵文字を文字として置く
     snapshot();
     curStrokes().push({ type: 'text', color: '#000000', size: 0.1, x: p[0] - 0.05, y: p[1] - 0.05, text: stickerChoice });
@@ -2585,13 +2649,11 @@ stage.addEventListener('touchstart', function (e) {
   redrawStrokes();
 }, { passive: false });
 stage.addEventListener('touchmove', function (e) {
-  if (laserOn) { laserMoveTo(e); return; }
   if (activeId === null) return;
   var t = findTouch(e.touches, activeId);
   if (!t) return;
   e.preventDefault();
   var p = pos(t);
-  magAt(p);
   if (tool === 'lasso') {
     if (cropping && cropping.start) {
       var ib = itemBox(cropping.item), sx = cropping.start[0], sy = cropping.start[1], qx = p[0] * displayW, qy = p[1] * displayH;
@@ -2637,7 +2699,6 @@ stage.addEventListener('touchmove', function (e) {
   dctx.beginPath(); dctx.moveTo(a[0] * displayW, a[1] * displayH); dctx.lineTo(p[0] * displayW, p[1] * displayH); dctx.stroke();
 }, { passive: false });
 function endTouch(e) {
-  if (laserOn) { if (!e.touches.length) document.getElementById('laser').style.display = 'none'; return; }
   if (activeId === null || !findTouch(e.changedTouches, activeId)) return;
   activeId = null;
   if (tool === 'lasso') {
