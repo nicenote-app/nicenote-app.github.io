@@ -391,8 +391,8 @@ window.onerror = function (msg, src, line) {
 <!-- PDFの部品は、このサイト自身に置いたものを読む（外部のサーバーに頼らないため）。古いSafari（iOS 12など）でも動く legacy ビルド -->
 <script src="lib/pdfjs/pdf.min.js"></script>
 <script src="lib/pdf-lib/pdf-lib.min.js"></script>
-<script src="lib/goodnotes-import.js?v=64"></script>
-<script src="lib/goodnotes-export.js?v=64"></script>
+<script src="lib/goodnotes-import.js?v=65"></script>
+<script src="lib/goodnotes-export.js?v=65"></script>
 <script>
 if (typeof pdfjsLib === 'undefined') throw new Error('PDF.jsを読み込めませんでした。通信を確認してください');
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdfjs/pdf.worker.min.js';
@@ -402,7 +402,7 @@ var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
 var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
-var APP_VERSION = '64';
+var APP_VERSION = '65';
 var PDFJS_BASE = window.location.href.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + 'lib/pdfjs/'; // 完全なアドレスにする（PDFの部品は別の場所で動くため）
 // PDFを開く。フォントが埋め込まれていないPDF（日本語の小さな文字など）も表示できるように、
 // 文字コード表（CMap）と標準フォントの置き場所を渡す
@@ -2363,7 +2363,7 @@ function eraseAt(p, a) {
     for (i = 0; i < n; i++) {
       var a0 = s.pts[i], a1 = s.pts[i + 1];
       dense.push(a0);
-      if (a1) {
+      if (a1 && segSegDist(a0[0] * displayW, a0[1] * displayH, a1[0] * displayW, a1[1] * displayH, ax, ay, px, py) < rr + 3) { // 消しゴムの近くだけ刻む（ほかは元の点のまま：軽く、滑らかなまま）
         var m = Math.ceil(Math.hypot((a1[0] - a0[0]) * displayW, (a1[1] - a0[1]) * displayH) / 2.5);
         for (var k = 1; k < m; k++) {
           var t = k / m, np = [a0[0] + (a1[0] - a0[0]) * t, a0[1] + (a1[1] - a0[1]) * t];
