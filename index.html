@@ -391,8 +391,8 @@ window.onerror = function (msg, src, line) {
 <!-- PDFの部品は、このサイト自身に置いたものを読む（外部のサーバーに頼らないため）。古いSafari（iOS 12など）でも動く legacy ビルド -->
 <script src="lib/pdfjs/pdf.min.js"></script>
 <script src="lib/pdf-lib/pdf-lib.min.js"></script>
-<script src="lib/goodnotes-import.js?v=65"></script>
-<script src="lib/goodnotes-export.js?v=65"></script>
+<script src="lib/goodnotes-import.js?v=66"></script>
+<script src="lib/goodnotes-export.js?v=66"></script>
 <script>
 if (typeof pdfjsLib === 'undefined') throw new Error('PDF.jsを読み込めませんでした。通信を確認してください');
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdfjs/pdf.worker.min.js';
@@ -402,7 +402,7 @@ var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
 var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
-var APP_VERSION = '65';
+var APP_VERSION = '66';
 var PDFJS_BASE = window.location.href.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + 'lib/pdfjs/'; // 完全なアドレスにする（PDFの部品は別の場所で動くため）
 // PDFを開く。フォントが埋め込まれていないPDF（日本語の小さな文字など）も表示できるように、
 // 文字コード表（CMap）と標準フォントの置き場所を渡す
@@ -2174,9 +2174,73 @@ function clipCutEnds(ctx, s, W, H) {
   if (s.ce) half(n - 1, -1);
 }
 function paintItem(ctx, s, W, H) {
+  if (s.type === 'pen' && s.er && s.er.length && s.pts.length) { paintErased(ctx, s, W, H); return; }
+  paintBase(ctx, s, W, H);
+}
+function paintBase(ctx, s, W, H) {
   if (s.type === 'pen' && (s.cs || s.ce)) { ctx.save(); clipCutEnds(ctx, s, W, H); paintItem2(ctx, s, W, H); ctx.restore(); return; }
   paintItem2(ctx, s, W, H);
 }
+// 消しゴムで消した線：線は切らずに丸ごと持っておき、描くときに、消しゴムの通ったあとを丸くくり抜く（切り口は、どの向きでも継ぎ目なく、なめらか）
+var eraScratch = null;
+function paintErased(ctx, s, W, H) {
+  var k = 1, m, n = s.pts.length, i;
+  try { if (ctx.getTransform) { m = ctx.getTransform(); k = Math.hypot(m.a, m.b); } else if (ctx.canvas && ctx.canvas.width) k = ctx.canvas.width / W; } catch (e) {}
+  k = Math.max(1, Math.min(k || 1, 4));
+  var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, pad = s.w * W * 2 + 4;
+  for (i = 0; i < n; i++) { var q = s.pts[i]; x0 = Math.min(x0, q[0] * W); x1 = Math.max(x1, q[0] * W); y0 = Math.min(y0, q[1] * H); y1 = Math.max(y1, q[1] * H); }
+  x0 = Math.floor(x0 - pad); y0 = Math.floor(y0 - pad); x1 = Math.ceil(x1 + pad); y1 = Math.ceil(y1 + pad);
+  var bw = x1 - x0, bh = y1 - y0;
+  if (bw < 1 || bh < 1) return;
+  var pw = Math.ceil(bw * k), ph = Math.ceil(bh * k);
+  if (pw > 4096 || ph > 4096) { var sh = Math.min(4096 / pw, 4096 / ph); k *= sh; pw = Math.ceil(bw * k); ph = Math.ceil(bh * k); }
+  if (!eraScratch) eraScratch = document.createElement('canvas');
+  eraScratch.width = pw; eraScratch.height = ph; // 大きさを入れ直すと、中身が空になる
+  var t = eraScratch.getContext('2d');
+  t.setTransform(k, 0, 0, k, -x0 * k, -y0 * k);
+  paintBase(t, s, W, H);
+  t.globalCompositeOperation = 'destination-out'; t.globalAlpha = 1;
+  t.strokeStyle = '#000'; t.lineCap = 'round'; t.lineJoin = 'round';
+  s.er.forEach(function (e) {
+    t.lineWidth = e[0] * W * 2; t.beginPath(); t.moveTo(e[1] * W, e[2] * H);
+    for (var j = 3; j + 1 < e.length; j += 2) t.lineTo(e[j] * W, e[j + 1] * H);
+    t.lineTo(e[e.length - 2] * W + 0.02, e[e.length - 1] * H + 0.02); // 点だけのときも、丸く抜けるように
+    t.stroke();
+  });
+  ctx.globalAlpha = 1;
+  ctx.drawImage(eraScratch, 0, 0, pw, ph, x0, y0, pw / k, ph / k);
+}
+// 書き出し用：くり抜きを、実際に線を切った形にする（PDFの注釈など、くり抜けない形式のため）
+function bakeStroke(s, W, H) {
+  if (s.type !== 'pen' || !s.er || !s.er.length) return [s];
+  var hw = s.w * W / 2, n = s.pts.length, i, j, dense = [], out = [];
+  function cdist(x, y) { var best = 1e9;
+    s.er.forEach(function (e) { var r = e[0] * W;
+      if (e.length < 5) best = Math.min(best, Math.hypot(x - e[1] * W, y - e[2] * H) - r);
+      for (var u = 1; u + 3 < e.length; u += 2) best = Math.min(best, ptSegDist(x, y, e[u] * W, e[u + 1] * H, e[u + 2] * W, e[u + 3] * H) - r); });
+    return best; }
+  for (i = 0; i < n; i++) {
+    var a0 = s.pts[i], a1 = s.pts[i + 1]; dense.push(a0);
+    if (a1) {
+      var len = Math.hypot((a1[0] - a0[0]) * W, (a1[1] - a0[1]) * H);
+      if (len > 2.5 && Math.min(cdist(a0[0] * W, a0[1] * H), cdist(a1[0] * W, a1[1] * H)) < len + hw) {
+        var m = Math.ceil(len / 2.5);
+        for (j = 1; j < m; j++) { var t = j / m, np = [a0[0] + (a1[0] - a0[0]) * t, a0[1] + (a1[1] - a0[1]) * t]; if (a0.length > 2 && a1.length > 2) np.push(a0[2] + (a1[2] - a0[2]) * t); dense.push(np); }
+      }
+    }
+  }
+  function piece(pts, cs, ce) { var o = {}; for (var key in s) if (key !== 'pts' && key !== 'cs' && key !== 'ce' && key !== 'er') o[key] = s[key]; o.pts = pts; if (cs) o.cs = true; if (ce) o.ce = true; return o; }
+  var seg = [], segCut = !!s.cs;
+  for (i = 0; i < dense.length; i++) {
+    if (cdist(dense[i][0] * W, dense[i][1] * H) < 0) { if (seg.length >= 2) out.push(piece(seg, segCut, true)); seg = []; segCut = true; }
+    else seg.push(dense[i]);
+  }
+  if (seg.length >= 2) out.push(piece(seg, segCut, !!s.ce));
+  return out;
+}
+function bakeList(list, W, H) { var o = []; (list || []).forEach(function (s) { Array.prototype.push.apply(o, bakeStroke(s, W, H)); }); return o; }
+// くり抜きの座標も、線と一緒に動かす・拡大する・回す
+function erMap(s, fn, rf) { if (!s.er) return; s.er = s.er.map(function (e) { var o = [e[0] * (rf || 1)]; for (var j = 1; j + 1 < e.length; j += 2) { var r = fn(e[j], e[j + 1]); o.push(r[0], r[1]); } return o; }); }
 function paintItem2(ctx, s, W, H) {
   ctx.globalAlpha = s.alpha || 1;
   if (s.type === 'image') {
@@ -2359,31 +2423,25 @@ function eraseAt(p, a) {
     if (!touched) { out.push(s); return; }
     changed = true;
     if (eraseMode !== 'area') return; // 線ごと消す
-    var dense = []; // 線を細かく刻んでから、道すじの中だけを抜く（切り口が、消しゴムの形にそろう）
-    for (i = 0; i < n; i++) {
-      var a0 = s.pts[i], a1 = s.pts[i + 1];
-      dense.push(a0);
-      if (a1 && segSegDist(a0[0] * displayW, a0[1] * displayH, a1[0] * displayW, a1[1] * displayH, ax, ay, px, py) < rr + 3) { // 消しゴムの近くだけ刻む（ほかは元の点のまま：軽く、滑らかなまま）
-        var m = Math.ceil(Math.hypot((a1[0] - a0[0]) * displayW, (a1[1] - a0[1]) * displayH) / 2.5);
-        for (var k = 1; k < m; k++) {
-          var t = k / m, np = [a0[0] + (a1[0] - a0[0]) * t, a0[1] + (a1[1] - a0[1]) * t];
-          if (a0.length > 2 && a1.length > 2) np.push(a0[2] + (a1[2] - a0[2]) * t);
-          dense.push(np);
-        }
+    // 線は切らずに、消しゴムの通ったあとを記録する（描くときにくり抜く）
+    var rW = r / displayW; s.er = s.er || [];
+    var last = s.er[s.er.length - 1];
+    if (last && last[0] === rW && Math.abs(last[last.length - 2] - a[0]) < 1e-9 && Math.abs(last[last.length - 1] - a[1]) < 1e-9) { last.push(p[0], p[1]); }
+    else s.er.push([rW, a[0], a[1], p[0], p[1]]);
+    // 全部くり抜かれたら、線ごと取り除く（点数が多いときは調べない）
+    var rin = r - s.w * displayW / 2, nseg = 0;
+    s.er.forEach(function (e) { nseg += Math.max(1, (e.length - 3) / 2); });
+    if (rin > 0 && n * nseg <= 30000) {
+      var all = true;
+      for (i = 0; i < n && all; i++) {
+        var cov = false, X = s.pts[i][0] * displayW, Y = s.pts[i][1] * displayH;
+        s.er.forEach(function (e) { if (cov) return; var rr2 = e[0] * displayW - s.w * displayW / 2; if (rr2 <= 0) return;
+          for (var u = 1; u + 3 < e.length && !cov; u += 2) cov = ptSegDist(X, Y, e[u] * displayW, e[u + 1] * displayH, e[u + 2] * displayW, e[u + 3] * displayH) < rr2; });
+        if (!cov) all = false;
       }
+      if (all) return; // 線ごと消える
     }
-    function piece(pts, cs, ce) { // 色・太さ・えんぴつ/万年筆などの性質を、そのまま引き継ぐ。切った端には、切り口の印（cs・ce）を付ける
-      var o = {}; for (var key in s) if (key !== 'pts' && key !== 'cs' && key !== 'ce') o[key] = s[key];
-      o.pts = pts; if (cs) o.cs = true; if (ce) o.ce = true; return o;
-    }
-    var seg = [], segCut = !!s.cs; // 始まりが切り口か（もとの線の始まりが切り口だったときは、引き継ぐ）
-    for (i = 0; i < dense.length; i++) {
-      if (ptSegDist(dense[i][0] * displayW, dense[i][1] * displayH, ax, ay, px, py) < rr) {
-        if (seg.length >= 2) out.push(piece(seg, segCut, true));
-        seg = []; segCut = true;
-      } else seg.push(dense[i]);
-    }
-    if (seg.length >= 2) out.push(piece(seg, segCut, !!s.ce));
+    out.push(s);
   });
   if (changed) { strokes[curId()] = out; redrawStrokes(); }
   var an = Math.max(1, Math.ceil(Math.hypot(px - ax, py - ay) / Math.max(r, 10)));
@@ -2621,7 +2679,7 @@ function touchPr(t) { // このタッチの筆圧（使わないときは null�
 function moveSel(dx, dy) {
   if (selPoly) selPoly = selPoly.map(function (q) { return [q[0] + dx, q[1] + dy]; });
   sel.forEach(function (s) {
-    if (s.type === 'pen') s.pts = s.pts.map(function (q) { return keepPr(q, q[0] + dx, q[1] + dy); });
+    if (s.type === 'pen') { s.pts = s.pts.map(function (q) { return keepPr(q, q[0] + dx, q[1] + dy); }); erMap(s, function (x, y) { return [x + dx, y + dy]; }); }
     else { s.x += dx; s.y += dy; }
   });
 }
@@ -2630,6 +2688,7 @@ function scaleSel(ox, oy, f) { // 原点(ox,oy)を中心に f 倍する
   sel.forEach(function (s) {
     if (s.type === 'pen') {
       s.pts = s.pts.map(function (q) { return keepPr(q, ox + (q[0] - ox) * f, oy + (q[1] - oy) * f); });
+      erMap(s, function (x, y) { return [ox + (x - ox) * f, oy + (y - oy) * f]; }, f);
       s.w *= f;
     } else {
       s.x = ox + (s.x - ox) * f; s.y = oy + (s.y - oy) * f;
@@ -2647,6 +2706,7 @@ function selRotate() { // 選択したものを右に90度回す（文字は位�
   sel.forEach(function (s) {
     if (s.type === 'pen') {
       s.pts = s.pts.map(function (q) { var r = rot(q[0] * displayW, q[1] * displayH); return keepPr(q, r[0] / displayW, r[1] / displayH); });
+      erMap(s, function (x, y) { var r = rot(x * displayW, y * displayH); return [r[0] / displayW, r[1] / displayH]; });
     } else {
       var ib = itemBox(s), c = rot(ib.x + ib.w / 2, ib.y + ib.h / 2);
       if (s.type === 'image') {
@@ -2703,7 +2763,7 @@ function selPaste() {
   snapshot();
   var list = JSON.parse(clipboard);
   list.forEach(function (s) { // 少しずらして貼り付け
-    if (s.type === 'pen') s.pts = s.pts.map(function (q) { return keepPr(q, q[0] + 0.02, q[1] + 0.02); });
+    if (s.type === 'pen') { s.pts = s.pts.map(function (q) { return keepPr(q, q[0] + 0.02, q[1] + 0.02); }); erMap(s, function (x, y) { return [x + 0.02, y + 0.02]; }); }
     else { s.x += 0.02; s.y += 0.02; }
   });
   Array.prototype.push.apply(curStrokes(), list);
@@ -3049,7 +3109,7 @@ async function buildPdf(penMode, plain, noText) { // noText：文字は焼き付
         page.pushOperators(PDFLib.pushGraphicsState(), PDFLib.concatTransformationMatrix(g.matrix[0], g.matrix[1], g.matrix[2], g.matrix[3], g.matrix[4], g.matrix[5]), PDFLib.drawObject(name), PDFLib.popGraphicsState());
         c.width = 0;
       }
-      if (penMode === 'annot') list.forEach(function (s) { if (s.type === 'pen' && s.pts.length) addInkAnnot(out, page, g, s); });
+      if (penMode === 'annot') bakeList(list, g.dispW, g.dispH).forEach(function (s) { if (s.type === 'pen' && s.pts.length) addInkAnnot(out, page, g, s); });
     }
     return { bytes: await out.save({ useObjectStreams: !plain }), geoms: geoms };
 }
@@ -3177,7 +3237,7 @@ async function exportGoodnotes() {
     var built = await buildPdf('none', true, true), nPen = 0, nOther = 0, nText = 0, nShape = 0, K = 11 / 6, mc = document.createElement('canvas').getContext('2d'); // Goodnotesは、PDFの大きさの 11/6 倍の座標を使う
     var gp = items.map(function (it, i) {
       var g = built.geoms[i], W = g.dispW * K, H = g.dispH * K, list = [], texts = [];
-      (strokes[it.id] || []).forEach(function (s) {
+      bakeList(strokes[it.id], W, H).forEach(function (s) {
         if (s.type === 'text') { // Goodnotesの文字の箱にする（箱の内側には上下左右10ずつの余白がある）
           if (!s.text) return;
           var fs = s.size * W, lines = s.text.split('\n'), tw = 0, tn = parseInt(s.color.slice(1), 16);
@@ -3337,7 +3397,7 @@ document.getElementById('bkFile').addEventListener('change', async function (e) 
       n.id = newId('r');
       strokes[n.id] = clone((data.strokes || {})[old] || []).filter(function (x) {
         if (!x || typeof x !== 'object') return false;
-        if (x.type === 'pen') { x.color = safeColor(x.color, '#000000'); if (x.kind !== 'pencil' && x.kind !== 'fountain') delete x.kind; if (x.cs !== true) delete x.cs; if (x.ce !== true) delete x.ce; return Array.isArray(x.pts) && x.pts.length > 0; }
+        if (x.type === 'pen') { x.color = safeColor(x.color, '#000000'); if (x.kind !== 'pencil' && x.kind !== 'fountain') delete x.kind; if (x.er !== undefined && !(Array.isArray(x.er) && x.er.every(function (e) { return Array.isArray(e) && e.length >= 3 && e.every(function (v) { return typeof v === 'number' && isFinite(v); }); }))) delete x.er; if (x.cs !== true) delete x.cs; if (x.ce !== true) delete x.ce; return Array.isArray(x.pts) && x.pts.length > 0; }
         if (x.type === 'text') { x.color = safeColor(x.color, '#000000'); x.text = String(x.text); return true; }
         if (x.type === 'tape' || x.type === 'link') { // テープ・リンクは数値と、リンク先（ページ番号かhttpsのアドレス）を確かめる
           var fin = function (v) { return typeof v === 'number' && isFinite(v); };
