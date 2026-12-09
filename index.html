@@ -391,8 +391,8 @@ window.onerror = function (msg, src, line) {
 <!-- PDFの部品は、このサイト自身に置いたものを読む（外部のサーバーに頼らないため）。古いSafari（iOS 12など）でも動く legacy ビルド -->
 <script src="lib/pdfjs/pdf.min.js"></script>
 <script src="lib/pdf-lib/pdf-lib.min.js"></script>
-<script src="lib/goodnotes-import.js?v=63"></script>
-<script src="lib/goodnotes-export.js?v=63"></script>
+<script src="lib/goodnotes-import.js?v=64"></script>
+<script src="lib/goodnotes-export.js?v=64"></script>
 <script>
 if (typeof pdfjsLib === 'undefined') throw new Error('PDF.jsを読み込めませんでした。通信を確認してください');
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdfjs/pdf.worker.min.js';
@@ -402,7 +402,7 @@ var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
 var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
-var APP_VERSION = '63';
+var APP_VERSION = '64';
 var PDFJS_BASE = window.location.href.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + 'lib/pdfjs/'; // 完全なアドレスにする（PDFの部品は別の場所で動くため）
 // PDFを開く。フォントが埋め込まれていないPDF（日本語の小さな文字など）も表示できるように、
 // 文字コード表（CMap）と標準フォントの置き場所を渡す
@@ -2153,7 +2153,31 @@ function paintKind(ctx, s, W, H) {
   }
   ctx.globalAlpha = 1;
 }
+// 消しゴムで切った端（cs：始まり、ce：終わり）は、丸い先端を切り落として、線に垂直な平らな切り口にする
+function clipCutEnds(ctx, s, W, H) {
+  var n = s.pts.length;
+  function half(ci, step) { // 端の点 ci から、中へ向かう向き。その向きの側だけを残す
+    var c = s.pts[ci], k = ci + step, q;
+    while (k >= 0 && k < n && Math.hypot((s.pts[k][0] - c[0]) * W, (s.pts[k][1] - c[1]) * H) < 1.5) k += step;
+    if (k < 0 || k >= n) return;
+    q = s.pts[k];
+    var cx = c[0] * W, cy = c[1] * H, dx = q[0] * W - cx, dy = q[1] * H - cy, l = Math.hypot(dx, dy), L = 4 * (W + H);
+    dx /= l; dy /= l;
+    var ux = -dy, uy = dx;
+    ctx.beginPath();
+    ctx.moveTo(cx + ux * L, cy + uy * L); ctx.lineTo(cx - ux * L, cy - uy * L);
+    ctx.lineTo(cx - ux * L + dx * L, cy - uy * L + dy * L); ctx.lineTo(cx + ux * L + dx * L, cy + uy * L + dy * L);
+    ctx.closePath(); ctx.clip();
+  }
+  if (n < 2) return;
+  if (s.cs) half(0, 1);
+  if (s.ce) half(n - 1, -1);
+}
 function paintItem(ctx, s, W, H) {
+  if (s.type === 'pen' && (s.cs || s.ce)) { ctx.save(); clipCutEnds(ctx, s, W, H); paintItem2(ctx, s, W, H); ctx.restore(); return; }
+  paintItem2(ctx, s, W, H);
+}
+function paintItem2(ctx, s, W, H) {
   ctx.globalAlpha = s.alpha || 1;
   if (s.type === 'image') {
     var im = images[s.imgId];
@@ -2348,15 +2372,18 @@ function eraseAt(p, a) {
         }
       }
     }
-    function piece(pts) { var o = {}; for (var key in s) if (key !== 'pts') o[key] = s[key]; o.pts = pts; return o; } // 色・太さ・えんぴつ/万年筆などの性質を、そのまま引き継ぐ
-    var seg = [];
+    function piece(pts, cs, ce) { // 色・太さ・えんぴつ/万年筆などの性質を、そのまま引き継ぐ。切った端には、切り口の印（cs・ce）を付ける
+      var o = {}; for (var key in s) if (key !== 'pts' && key !== 'cs' && key !== 'ce') o[key] = s[key];
+      o.pts = pts; if (cs) o.cs = true; if (ce) o.ce = true; return o;
+    }
+    var seg = [], segCut = !!s.cs; // 始まりが切り口か（もとの線の始まりが切り口だったときは、引き継ぐ）
     for (i = 0; i < dense.length; i++) {
       if (ptSegDist(dense[i][0] * displayW, dense[i][1] * displayH, ax, ay, px, py) < rr) {
-        if (seg.length >= 2) out.push(piece(seg));
-        seg = [];
+        if (seg.length >= 2) out.push(piece(seg, segCut, true));
+        seg = []; segCut = true;
       } else seg.push(dense[i]);
     }
-    if (seg.length >= 2) out.push(piece(seg));
+    if (seg.length >= 2) out.push(piece(seg, segCut, !!s.ce));
   });
   if (changed) { strokes[curId()] = out; redrawStrokes(); }
   var an = Math.max(1, Math.ceil(Math.hypot(px - ax, py - ay) / Math.max(r, 10)));
@@ -3310,7 +3337,7 @@ document.getElementById('bkFile').addEventListener('change', async function (e) 
       n.id = newId('r');
       strokes[n.id] = clone((data.strokes || {})[old] || []).filter(function (x) {
         if (!x || typeof x !== 'object') return false;
-        if (x.type === 'pen') { x.color = safeColor(x.color, '#000000'); if (x.kind !== 'pencil' && x.kind !== 'fountain') delete x.kind; return Array.isArray(x.pts) && x.pts.length > 0; }
+        if (x.type === 'pen') { x.color = safeColor(x.color, '#000000'); if (x.kind !== 'pencil' && x.kind !== 'fountain') delete x.kind; if (x.cs !== true) delete x.cs; if (x.ce !== true) delete x.ce; return Array.isArray(x.pts) && x.pts.length > 0; }
         if (x.type === 'text') { x.color = safeColor(x.color, '#000000'); x.text = String(x.text); return true; }
         if (x.type === 'tape' || x.type === 'link') { // テープ・リンクは数値と、リンク先（ページ番号かhttpsのアドレス）を確かめる
           var fin = function (v) { return typeof v === 'number' && isFinite(v); };
