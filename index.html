@@ -391,8 +391,8 @@ window.onerror = function (msg, src, line) {
 <!-- PDFの部品は、このサイト自身に置いたものを読む（外部のサーバーに頼らないため）。古いSafari（iOS 12など）でも動く legacy ビルド -->
 <script src="lib/pdfjs/pdf.min.js"></script>
 <script src="lib/pdf-lib/pdf-lib.min.js"></script>
-<script src="lib/goodnotes-import.js?v=68"></script>
-<script src="lib/goodnotes-export.js?v=68"></script>
+<script src="lib/goodnotes-import.js?v=69"></script>
+<script src="lib/goodnotes-export.js?v=69"></script>
 <script>
 if (typeof pdfjsLib === 'undefined') throw new Error('PDF.jsを読み込めませんでした。通信を確認してください');
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdfjs/pdf.worker.min.js';
@@ -402,7 +402,7 @@ var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
 var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
-var APP_VERSION = '68';
+var APP_VERSION = '69';
 var PDFJS_BASE = window.location.href.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + 'lib/pdfjs/'; // 完全なアドレスにする（PDFの部品は別の場所で動くため）
 // PDFを開く。フォントが埋め込まれていないPDF（日本語の小さな文字など）も表示できるように、
 // 文字コード表（CMap）と標準フォントの置き場所を渡す
@@ -2182,15 +2182,14 @@ function paintBase(ctx, s, W, H) {
   paintItem2(ctx, s, W, H);
 }
 // 消しゴムで消した線：線は切らずに丸ごと持っておき、描くときに、消しゴムの通ったあとを丸くくり抜く（切り口は、どの向きでも継ぎ目なく、なめらか）
-var eraScratch = null, eraCache = new WeakMap(), eraCacheN = 0, boxCache = new WeakMap();
+var eraK = {}, eraScratch = null, eraCache = new WeakMap(), eraCacheN = 0, boxCache = new WeakMap();
 function strokeBox(s) { // 線の外枠（ページに対する割合）。点が変わらない間は、使い回す
   var b = boxCache.get(s.pts); if (b) return b;
   var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, i, q;
   for (i = 0; i < s.pts.length; i++) { q = s.pts[i]; if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1]; }
   b = { x0: x0, y0: y0, x1: x1, y1: y1 }; boxCache.set(s.pts, b); return b;
 }
-function eraSig(s, W, H, k) { var q0 = s.pts[0], q1 = s.pts[s.pts.length - 1];
-  return [s.pts.length, q0[0], q0[1], q1[0], q1[1], s.w, s.color, s.alpha, s.kind, s.cs, s.ce, paintDark, W, H, k].join('|'); }
+function eraSame(h, s, W, H, k) { return h.pts === s.pts && h.w === s.w && h.color === s.color && h.alpha === s.alpha && h.kind === s.kind && h.cs === s.cs && h.ce === s.ce && h.dark === paintDark && h.W === W && h.H === H && h.k === k; }
 function eraLine(t, e, W, H, from) { // くり抜きの線を1本、from番目の点（1,3,5…）から描く
   t.lineWidth = e[0] * W * 2; t.beginPath(); t.moveTo(e[from] * W, e[from + 1] * H);
   for (var j = from + 2; j + 1 < e.length; j += 2) t.lineTo(e[j] * W, e[j + 1] * H);
@@ -2199,17 +2198,21 @@ function eraLine(t, e, W, H, from) { // くり抜きの線を1本、from番目�
 }
 function eraStyle(t, k, x0, y0) { t.setTransform(k, 0, 0, k, -x0 * k, -y0 * k); t.globalCompositeOperation = 'destination-out'; t.globalAlpha = 1; t.strokeStyle = '#000'; t.lineCap = 'round'; t.lineJoin = 'round'; }
 function paintErased(ctx, s, W, H) {
-  var k = 1, m, n = s.pts.length, i;
-  try { if (ctx.getTransform) { m = ctx.getTransform(); k = Math.hypot(m.a, m.b); } else if (ctx.canvas && ctx.canvas.width) k = ctx.canvas.width / W; } catch (e) {}
-  k = Math.max(1, Math.min(k || 1, 4));
+  var k = 1, m, n = s.pts.length, i, kc = eraK;
+  if (kc.ctx === ctx && kc.cw === (ctx.canvas && ctx.canvas.width) && kc.W === W) k = kc.k; // 拡大率は、同じ条件なら使い回す
+  else {
+    try { if (ctx.getTransform) { m = ctx.getTransform(); k = Math.hypot(m.a, m.b); } else if (ctx.canvas && ctx.canvas.width) k = ctx.canvas.width / W; } catch (e) {}
+    k = Math.max(1, Math.min(k || 1, 4));
+    kc.ctx = ctx; kc.cw = ctx.canvas && ctx.canvas.width; kc.W = W; kc.k = k;
+  }
   var bb = strokeBox(s), pad = s.w * W * 2 + 4;
   var x0 = Math.floor(bb.x0 * W - pad), y0 = Math.floor(bb.y0 * H - pad), x1 = Math.ceil(bb.x1 * W + pad), y1 = Math.ceil(bb.y1 * H + pad);
   var bw = x1 - x0, bh = y1 - y0;
   if (bw < 1 || bh < 1) return;
   var pw = Math.ceil(bw * k), ph = Math.ceil(bh * k);
   if (pw > 4096 || ph > 4096) { var sh = Math.min(4096 / pw, 4096 / ph); k *= sh; pw = Math.ceil(bw * k); ph = Math.ceil(bh * k); }
-  var sig = eraSig(s, W, H, k), hit = eraCache.get(s), er = s.er, nl = er[er.length - 1].length;
-  if (hit && hit.sig === sig && er.length >= hit.ne) {
+  var hit = eraCache.get(s), er = s.er, nl = er[er.length - 1].length;
+  if (hit && eraSame(hit, s, W, H, k) && er.length >= hit.ne) {
     if (er.length > hit.ne || nl > hit.nl) { // 新しく消した分だけ、足す（線を描き直さない）
       var t2 = hit.c.getContext('2d'); eraStyle(t2, k, x0, y0);
       for (i = hit.ne - 1; i < er.length; i++) { var e = er[i]; if (i === hit.ne - 1) { if (e.length > hit.nl) eraLine(t2, e, W, H, hit.nl - 2); } else eraLine(t2, e, W, H, 1); }
@@ -2226,7 +2229,7 @@ function paintErased(ctx, s, W, H) {
   paintBase(t, s, W, H);
   eraStyle(t, k, x0, y0);
   er.forEach(function (e) { eraLine(t, e, W, H, 1); });
-  if (keep) eraCache.set(s, { sig: sig, c: cv, ne: er.length, nl: nl });
+  if (keep) eraCache.set(s, { pts: s.pts, w: s.w, color: s.color, alpha: s.alpha, kind: s.kind, cs: s.cs, ce: s.ce, dark: paintDark, W: W, H: H, k: k, c: cv, ne: er.length, nl: nl });
   ctx.globalAlpha = 1;
   ctx.drawImage(cv, 0, 0, pw, ph, x0, y0, pw / k, ph / k);
 }
@@ -2317,6 +2320,25 @@ function paintItem2(ctx, s, W, H) {
   }
   ctx.globalAlpha = 1;
 }
+// 範囲だけを描き直すとき、普通のペンは、範囲にかかる部分だけを描く（範囲の外の部分は、結果に影響しないので省く）。描けたらtrue
+function paintPenPart(ctx, s, W, H, x0, y0, x1, y1) {
+  var pts = s.pts, n = pts.length;
+  if (s.type !== 'pen' || s.er || s.kind || s.cs || s.ce || n < 3 || hasPr(s)) return false;
+  var lw = s.w * W, m = lw / 2 + 2, k, down = false, any = false, ax, ay, bx, by, a = pts[0];
+  ctx.globalAlpha = s.alpha || 1;
+  ctx.strokeStyle = inkColor(s.color); ctx.lineWidth = lw; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ax = a[0] * W; ay = a[1] * H;
+  for (k = 1; k < n; k++) {
+    bx = pts[k][0] * W; by = pts[k][1] * H;
+    if (Math.max(ax, bx) + m < x0 || Math.min(ax, bx) - m > x1 || Math.max(ay, by) + m < y0 || Math.min(ay, by) - m > y1) down = false;
+    else { if (!down) ctx.moveTo(ax, ay); ctx.lineTo(bx, by); down = true; any = true; }
+    ax = bx; ay = by;
+  }
+  if (any) ctx.stroke();
+  ctx.globalAlpha = 1;
+  return true;
+}
 function redrawStrokes(i, rect) { // i番目のページの書き込みを描き直す（省略時は今のページ）。rect=[x0,y0,x1,y1]（px）を渡すと、その範囲だけ描き直す
   if (i === undefined) i = cur;
   var pg = pages[i];
@@ -2329,7 +2351,7 @@ function redrawStrokes(i, rect) { // i番目のページの書き込みを描き
     (strokes[items[i].id] || []).forEach(function (s) {
       if (s.type === 'pen' && s.pts.length) { var b = strokeBox(s), pd = s.w * pg.w * 2 + 4;
         if (b.x1 * pg.w + pd < rx0 || b.x0 * pg.w - pd > rx1 || b.y1 * pg.h + pd < ry0 || b.y0 * pg.h - pd > ry1) return; }
-      paintItem(dc, s, pg.w, pg.h);
+      if (!paintPenPart(dc, s, pg.w, pg.h, rx0, ry0, rx1, ry1)) paintItem(dc, s, pg.w, pg.h);
     });
     paintDark = false;
     if (i === cur) drawLassoOverlay(pg);
@@ -2443,6 +2465,12 @@ function segSegDist(ax, ay, bx, by, cx, cy, dx, dy) {
 }
 // 消しゴムを動かしたら、前の位置から今の位置までの道すじを、1回でまとめて消す（指が速くても、とびとびにならず、何度も調べ直さない）
 function eraseTo(p) { eraseAt(p, lastErase); lastErase = p; }
+function erCovered(s, x, y) { // この点（線の中心）は、すでに完全にくり抜かれているか
+  var hw = s.w * displayW / 2, er = s.er, d, e, u, r, a;
+  for (d = er.length - 1; d >= 0; d--) { e = er[d]; r = e[0] * displayW - hw; if (r <= 0) continue;
+    for (u = 1; u + 3 < e.length; u += 2) if (ptSegDist(x, y, e[u] * displayW, e[u + 1] * displayH, e[u + 2] * displayW, e[u + 3] * displayH) < r) return true; }
+  return false;
+}
 function eraseAt(p, a) {
   a = a || p;
   var list = curStrokes();
@@ -2463,7 +2491,9 @@ function eraseAt(p, a) {
     if (bx1 < ex0 - rr || bx0 > ex1 + rr || by1 < ey0 - rr || by0 > ey1 + rr) { out.push(s); return; }
     for (i = 0; i < n && !touched; i++) { // 点だけでなく、点と点の間の線も調べる（粗い線でも、触れた所だけが消えるように）
       var q0 = s.pts[i], q1 = s.pts[i + 1] || q0;
-      if (segSegDist(q0[0] * displayW, q0[1] * displayH, q1[0] * displayW, q1[1] * displayH, ax, ay, px, py) < rr) touched = true;
+      var qa = q0[0] * displayW, qb = q1[0] * displayW, qc = q0[1] * displayH, qd = q1[1] * displayH;
+      if ((qa < ex0 - rr && qb < ex0 - rr) || (qa > ex1 + rr && qb > ex1 + rr) || (qc < ey0 - rr && qd < ey0 - rr) || (qc > ey1 + rr && qd > ey1 + rr)) continue;
+      if (segSegDist(q0[0] * displayW, q0[1] * displayH, q1[0] * displayW, q1[1] * displayH, ax, ay, px, py) < rr) { if (!s.er || !(erCovered(s, q0[0] * displayW, q0[1] * displayH) && erCovered(s, q1[0] * displayW, q1[1] * displayH))) touched = true; } // すでにくり抜かれて見えない所は、さわったことにしない
     }
     if (!touched) { out.push(s); return; }
     changed = true;
