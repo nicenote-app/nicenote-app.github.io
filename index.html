@@ -391,8 +391,8 @@ window.onerror = function (msg, src, line) {
 <!-- PDFの部品は、このサイト自身に置いたものを読む（外部のサーバーに頼らないため）。古いSafari（iOS 12など）でも動く legacy ビルド -->
 <script src="lib/pdfjs/pdf.min.js"></script>
 <script src="lib/pdf-lib/pdf-lib.min.js"></script>
-<script src="lib/goodnotes-import.js?v=62"></script>
-<script src="lib/goodnotes-export.js?v=62"></script>
+<script src="lib/goodnotes-import.js?v=63"></script>
+<script src="lib/goodnotes-export.js?v=63"></script>
 <script>
 if (typeof pdfjsLib === 'undefined') throw new Error('PDF.jsを読み込めませんでした。通信を確認してください');
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdfjs/pdf.worker.min.js';
@@ -402,7 +402,7 @@ var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
 var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
-var APP_VERSION = '62';
+var APP_VERSION = '63';
 var PDFJS_BASE = window.location.href.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + 'lib/pdfjs/'; // 完全なアドレスにする（PDFの部品は別の場所で動くため）
 // PDFを開く。フォントが埋め込まれていないPDF（日本語の小さな文字など）も表示できるように、
 // 文字コード表（CMap）と標準フォントの置き場所を渡す
@@ -2302,42 +2302,47 @@ function ptSegDist(px, py, ax, ay, bx, by) { // 点(px,py)から線分ABまで�
   return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 }
 var lastErase = null;
-// 消しゴムを動かした道すじぜんぶを消す（指が速くても、とびとびにならないように）
-function eraseTo(p) {
-  var r = Math.max(8, widthPx * 2.5);
-  if (lastErase) {
-    var d = Math.hypot((p[0] - lastErase[0]) * displayW, (p[1] - lastErase[1]) * displayH), n = Math.ceil(d / (r / 2));
-    for (var k = 1; k < n; k++) eraseAt([lastErase[0] + (p[0] - lastErase[0]) * k / n, lastErase[1] + (p[1] - lastErase[1]) * k / n]);
-  }
-  eraseAt(p); lastErase = p;
+// 線分ABと線分CDの距離（交わっていれば0）
+function segSegDist(ax, ay, bx, by, cx, cy, dx, dy) {
+  if (segCross(ax, ay, bx, by, cx, cy, dx, dy)) return 0;
+  return Math.min(ptSegDist(ax, ay, cx, cy, dx, dy), ptSegDist(bx, by, cx, cy, dx, dy), ptSegDist(cx, cy, ax, ay, bx, by), ptSegDist(dx, dy, ax, ay, bx, by));
 }
-function eraseAt(p) {
+// 消しゴムを動かしたら、前の位置から今の位置までの道すじを、1回でまとめて消す（指が速くても、とびとびにならず、何度も調べ直さない）
+function eraseTo(p) { eraseAt(p, lastErase); lastErase = p; }
+function eraseAt(p, a) {
+  a = a || p;
   var list = curStrokes();
-  var px = p[0] * displayW, py = p[1] * displayH;
+  var px = p[0] * displayW, py = p[1] * displayH, ax = a[0] * displayW, ay = a[1] * displayH;
   var r = Math.max(8, widthPx * 2.5); // 消しゴムの大きさは太さスライダーに連動
-  var out = [], changed = false;
+  var ex0 = Math.min(ax, px) - r, ex1 = Math.max(ax, px) + r, ey0 = Math.min(ay, py) - r, ey1 = Math.max(ay, py) + r; // 道すじの外枠
+  var out = [], changed = false, steps = Math.max(1, Math.ceil(Math.hypot(px - ax, py - ay) / 6));
   list.forEach(function (s) {
     if (s.type !== 'pen') { // 文字・画像
-      if (eraseMode !== 'hl' && boxHit(s, px, py)) changed = true; else out.push(s);
+      var hitBox = false;
+      if (eraseMode !== 'hl') for (var u = 0; u <= steps && !hitBox; u++) hitBox = boxHit(s, ax + (px - ax) * u / steps, ay + (py - ay) * u / steps);
+      if (hitBox) changed = true; else out.push(s);
       return;
     }
     if (eraseMode === 'hl' && !(s.alpha < 1)) { out.push(s); return; } // 蛍光ペンだけ消す
-    var rr = r + s.w * displayW / 2, touched = false, i;
-    for (i = 0; i < s.pts.length && !touched; i++) { // 点だけでなく、点と点の間の線も調べる（粗い線でも、触れた所だけが消えるように）
+    var rr = r + s.w * displayW / 2, touched = false, i, n = s.pts.length;
+    var bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9; // 線の外枠が道すじから遠ければ、調べない
+    for (i = 0; i < n; i++) { var qx = s.pts[i][0] * displayW, qy = s.pts[i][1] * displayH; if (qx < bx0) bx0 = qx; if (qx > bx1) bx1 = qx; if (qy < by0) by0 = qy; if (qy > by1) by1 = qy; }
+    if (bx1 < ex0 - rr || bx0 > ex1 + rr || by1 < ey0 - rr || by0 > ey1 + rr) { out.push(s); return; }
+    for (i = 0; i < n && !touched; i++) { // 点だけでなく、点と点の間の線も調べる（粗い線でも、触れた所だけが消えるように）
       var q0 = s.pts[i], q1 = s.pts[i + 1] || q0;
-      if (ptSegDist(px, py, q0[0] * displayW, q0[1] * displayH, q1[0] * displayW, q1[1] * displayH) < rr) touched = true;
+      if (segSegDist(q0[0] * displayW, q0[1] * displayH, q1[0] * displayW, q1[1] * displayH, ax, ay, px, py) < rr) touched = true;
     }
     if (!touched) { out.push(s); return; }
     changed = true;
     if (eraseMode !== 'area') return; // 線ごと消す
-    var dense = []; // 線を細かく刻んでから、円の中だけを抜く（切り口が、消しゴムの形にそろう）
-    for (i = 0; i < s.pts.length; i++) {
+    var dense = []; // 線を細かく刻んでから、道すじの中だけを抜く（切り口が、消しゴムの形にそろう）
+    for (i = 0; i < n; i++) {
       var a0 = s.pts[i], a1 = s.pts[i + 1];
       dense.push(a0);
       if (a1) {
-        var n = Math.ceil(Math.hypot((a1[0] - a0[0]) * displayW, (a1[1] - a0[1]) * displayH) / 2.5);
-        for (var k = 1; k < n; k++) {
-          var t = k / n, np = [a0[0] + (a1[0] - a0[0]) * t, a0[1] + (a1[1] - a0[1]) * t];
+        var m = Math.ceil(Math.hypot((a1[0] - a0[0]) * displayW, (a1[1] - a0[1]) * displayH) / 2.5);
+        for (var k = 1; k < m; k++) {
+          var t = k / m, np = [a0[0] + (a1[0] - a0[0]) * t, a0[1] + (a1[1] - a0[1]) * t];
           if (a0.length > 2 && a1.length > 2) np.push(a0[2] + (a1[2] - a0[2]) * t);
           dense.push(np);
         }
@@ -2346,8 +2351,7 @@ function eraseAt(p) {
     function piece(pts) { var o = {}; for (var key in s) if (key !== 'pts') o[key] = s[key]; o.pts = pts; return o; } // 色・太さ・えんぴつ/万年筆などの性質を、そのまま引き継ぐ
     var seg = [];
     for (i = 0; i < dense.length; i++) {
-      var dx = (dense[i][0] - p[0]) * displayW, dy = (dense[i][1] - p[1]) * displayH;
-      if (dx * dx + dy * dy < rr * rr) {
+      if (ptSegDist(dense[i][0] * displayW, dense[i][1] * displayH, ax, ay, px, py) < rr) {
         if (seg.length >= 2) out.push(piece(seg));
         seg = [];
       } else seg.push(dense[i]);
@@ -2355,7 +2359,8 @@ function eraseAt(p) {
     if (seg.length >= 2) out.push(piece(seg));
   });
   if (changed) { strokes[curId()] = out; redrawStrokes(); }
-  eraseAnnAt(p, r);
+  var an = Math.max(1, Math.ceil(Math.hypot(px - ax, py - ay) / Math.max(r, 10)));
+  for (var w = 0; w <= an; w++) eraseAnnAt([a[0] + (p[0] - a[0]) * w / an, a[1] + (p[1] - a[1]) * w / an], r); // PDFに元からある書き込み
 }
 
 // ---------- 図形（線・四角・丸を自動で整える） ----------

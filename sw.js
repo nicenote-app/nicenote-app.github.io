@@ -1,7 +1,7 @@
-var CACHE = 'pdfmemo-v62';
+var CACHE = 'pdfmemo-v63';
 // アプリ本体と、PDFを扱う部品。すべてこのサイト自身に置いてある（外部のサーバーは使わない）
 var LOCAL = ['./', './index.html', './manifest.json', './icon-180.png', './tutorial.html', './changes.html',
-  './lib/pdfjs/pdf.min.js', './lib/pdfjs/pdf.worker.min.js', './lib/pdf-lib/pdf-lib.min.js', './lib/goodnotes-import.js?v=62', './lib/goodnotes-export.js?v=62'];
+  './lib/pdfjs/pdf.min.js', './lib/pdfjs/pdf.worker.min.js', './lib/pdf-lib/pdf-lib.min.js', './lib/goodnotes-import.js?v=63', './lib/goodnotes-export.js?v=63'];
 
 self.addEventListener('install', function (e) {
   self.skipWaiting();
