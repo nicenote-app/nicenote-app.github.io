@@ -391,8 +391,8 @@ window.onerror = function (msg, src, line) {
 <!-- PDFの部品は、このサイト自身に置いたものを読む（外部のサーバーに頼らないため）。古いSafari（iOS 12など）でも動く legacy ビルド -->
 <script src="lib/pdfjs/pdf.min.js"></script>
 <script src="lib/pdf-lib/pdf-lib.min.js"></script>
-<script src="lib/goodnotes-import.js?v=59"></script>
-<script src="lib/goodnotes-export.js?v=59"></script>
+<script src="lib/goodnotes-import.js?v=60"></script>
+<script src="lib/goodnotes-export.js?v=60"></script>
 <script>
 if (typeof pdfjsLib === 'undefined') throw new Error('PDF.jsを読み込めませんでした。通信を確認してください');
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdfjs/pdf.worker.min.js';
@@ -402,7 +402,7 @@ var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
 var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
-var APP_VERSION = '59';
+var APP_VERSION = '60';
 var PDFJS_BASE = window.location.href.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + 'lib/pdfjs/'; // 完全なアドレスにする（PDFの部品は別の場所で動くため）
 // PDFを開く。フォントが埋め込まれていないPDF（日本語の小さな文字など）も表示できるように、
 // 文字コード表（CMap）と標準フォントの置き場所を渡す
@@ -467,7 +467,7 @@ var mode = 'read';
 var tool = 'pen', eraseMode = 'stroke', color = '#000000', hlColor = '#ffff00';
 var widthPx = 2.5, textPx = 18, shapeKind = 'line';
 var current = null, displayW = 1, displayH = 1, dctx = null, saveTimer = null;
-var lassoStart = null, sel = null, lassoPts = null, moving = null, scaling = null, cropping = null, clipboard = null, selSnap = false;
+var selPoly = null, lassoStart = null, sel = null, lassoPts = null, moving = null, scaling = null, cropping = null, clipboard = null, selSnap = false;
 var selPages = {}, panelToken = 0, thumbBase = {};
 
 var stage = document.getElementById('stage');
@@ -2429,7 +2429,7 @@ function recognise(st) {
 
 // ---------- なげなわ（選択・移動・拡大縮小・回転・切り抜き） ----------
 function isLasso() { return tool === 'lasso' || tool === 'lassoR'; }
-function clearSel() { sel = null; lassoPts = null; lassoStart = null; moving = null; scaling = null; cropping = null; }
+function clearSel() { selPoly = null; sel = null; lassoPts = null; lassoStart = null; moving = null; scaling = null; cropping = null; }
 var HANDLE = 16; // 拡大縮小つまみの大きさ
 function selBox() {
   if (!sel || !sel.length) return null;
@@ -2456,6 +2456,11 @@ function drawLassoOverlay(pg) {
     if (tool === 'lassoR') c.closePath();
     c.stroke();
   }
+  if (selPoly && selPoly.length > 2) { // 囲んだ線を、書いたまま残す
+    c.beginPath(); c.moveTo(selPoly[0][0] * pg.w, selPoly[0][1] * pg.h);
+    for (var j = 1; j < selPoly.length; j++) c.lineTo(selPoly[j][0] * pg.w, selPoly[j][1] * pg.h);
+    c.closePath(); c.stroke();
+  }
   var b = selBox();
   if (b) {
     c.strokeRect(b.x - 6, b.y - 6, b.w + 12, b.h + 12);
@@ -2479,42 +2484,36 @@ function inPolygon(poly, x, y) {
   return inside;
 }
 function rectPoly(a, b) { return [[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]]]; }
-// フリーハンドの投げ縄：線が範囲の境をまたぐときは、そこで切って、中の部分だけを選ぶ（外の部分はその場に残る）
-function cutByLasso(list, poly) {
-  var out = [], selected = [], changed = false;
-  function piece(s, pts) { var n = {}; for (var k in s) if (k !== 'pts') n[k] = s[k]; n.pts = pts; return n; }
-  list.forEach(function (s) {
-    if (s.type !== 'pen') {
-      var b = itemBox(s);
-      if (inPolygon(poly, (b.x + b.w / 2) / displayW, (b.y + b.h / 2) / displayH)) selected.push(s);
-      out.push(s); return;
-    }
-    var fl = s.pts.map(function (q) { return inPolygon(poly, q[0], q[1]); }), n = 0;
-    fl.forEach(function (f) { if (f) n++; });
-    if (!n) { out.push(s); return; }
-    if (n === fl.length || s.pts.length < 8) { // 全部が中、または点の少ない線（整えた直線など）は切らずに、半分より多く囲まれていれば選ぶ
-      if (n > fl.length / 2) selected.push(s);
-      out.push(s); return;
-    }
-    var runs = [], inRun = [], cur = [s.pts[0]], curIn = fl[0];
-    for (var i = 1; i < fl.length; i++) { // 中・外が変わるところで、線を切る
-      if (fl[i] !== curIn) { runs.push(cur); inRun.push(curIn); cur = [s.pts[i]]; curIn = fl[i]; }
-      else cur.push(s.pts[i]);
-    }
-    runs.push(cur); inRun.push(curIn);
-    changed = true;
-    runs.forEach(function (r, j) { var pc = piece(s, r); out.push(pc); if (inRun[j]) selected.push(pc); });
-  });
-  if (changed) {
-    snapshot(); // 切ったことも、元に戻せるように
-    list.length = 0; out.forEach(function (x) { list.push(x); });
-    scheduleSave();
+// フリーハンドの投げ縄：囲みに少しでもかかっているものは、すべて選ぶ（線は切らずに、まるごと）
+function segCross(ax, ay, bx, by, cx, cy, dx, dy) {
+  var d1 = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax), d2 = (bx - ax) * (dy - ay) - (by - ay) * (dx - ax);
+  var d3 = (dx - cx) * (ay - cy) - (dy - cy) * (ax - cx), d4 = (dx - cx) * (by - cy) - (dy - cy) * (bx - cx);
+  return ((d1 > 0) !== (d2 > 0)) && ((d3 > 0) !== (d4 > 0));
+}
+function caughtByLasso(s, poly, pb) {
+  var i, j;
+  if (s.type !== 'pen') {
+    var b = itemBox(s), x0 = b.x / displayW, y0 = b.y / displayH, x1 = (b.x + b.w) / displayW, y1 = (b.y + b.h) / displayH;
+    if (x1 < pb[0] || x0 > pb[2] || y1 < pb[1] || y0 > pb[3]) return false;
+    if (inPolygon(poly, (x0 + x1) / 2, (y0 + y1) / 2) || inPolygon(poly, x0, y0) || inPolygon(poly, x1, y0) || inPolygon(poly, x0, y1) || inPolygon(poly, x1, y1)) return true;
+    for (i = 0; i < poly.length; i++) if (poly[i][0] >= x0 && poly[i][0] <= x1 && poly[i][1] >= y0 && poly[i][1] <= y1) return true;
+    return false;
   }
-  return selected.length ? selected : null;
+  var sx0 = 1e9, sy0 = 1e9, sx1 = -1e9, sy1 = -1e9;
+  s.pts.forEach(function (q) { sx0 = Math.min(sx0, q[0]); sx1 = Math.max(sx1, q[0]); sy0 = Math.min(sy0, q[1]); sy1 = Math.max(sy1, q[1]); });
+  if (sx1 < pb[0] || sx0 > pb[2] || sy1 < pb[1] || sy0 > pb[3]) return false;
+  for (i = 0; i < s.pts.length; i++) if (inPolygon(poly, s.pts[i][0], s.pts[i][1])) return true;
+  for (i = 1; i < s.pts.length; i++) { // 点は囲みの外でも、線が囲みの線をまたいでいればかかっている
+    for (j = 0; j < poly.length; j++) {
+      var k = (j + 1) % poly.length;
+      if (segCross(s.pts[i - 1][0], s.pts[i - 1][1], s.pts[i][0], s.pts[i][1], poly[j][0], poly[j][1], poly[k][0], poly[k][1])) return true;
+    }
+  }
+  return false;
 }
 function finishLasso() {
   var poly = lassoPts, list = curStrokes();
-  lassoPts = null; sel = null;
+  lassoPts = null; sel = null; selPoly = null;
   var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
   poly.forEach(function (q) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); });
   if (poly.length < 3 || ((x1 - x0) * displayW < 12 && (y1 - y0) * displayH < 12)) {
@@ -2524,7 +2523,10 @@ function finishLasso() {
       if (boxHit(list[i], px, py)) { sel = [list[i]]; break; }
     }
   } else if (tool === 'lasso') {
-    sel = cutByLasso(list, poly); // フリーハンド：囲んだ範囲の中の線だけを、書いたままの形で切り出す
+    var pb = [x0, y0, x1, y1];
+    sel = list.filter(function (s) { return caughtByLasso(s, poly, pb); }); // フリーハンド：かかっているものは全部
+    if (!sel.length) sel = null;
+    else selPoly = poly; // 囲んだ線を、書いたまま残す
   } else {
     sel = list.filter(function (s) {
       if (s.type !== 'pen') {
@@ -2535,7 +2537,7 @@ function finishLasso() {
       s.pts.forEach(function (q) { if (inPolygon(poly, q[0], q[1])) n++; });
       return n > s.pts.length / 2; // 半分より多く囲まれていれば選択
     });
-    if (!sel.length) sel = null;
+    if (!sel.length) sel = null; else selPoly = poly;
   }
   redrawStrokes();
 }
@@ -2550,12 +2552,14 @@ function touchPr(t) { // このタッチの筆圧（使わないときは null�
   return Math.round(Math.min(1, f) * 1000) / 1000;
 }
 function moveSel(dx, dy) {
+  if (selPoly) selPoly = selPoly.map(function (q) { return [q[0] + dx, q[1] + dy]; });
   sel.forEach(function (s) {
     if (s.type === 'pen') s.pts = s.pts.map(function (q) { return keepPr(q, q[0] + dx, q[1] + dy); });
     else { s.x += dx; s.y += dy; }
   });
 }
 function scaleSel(ox, oy, f) { // 原点(ox,oy)を中心に f 倍する
+  if (selPoly) selPoly = selPoly.map(function (q) { return [ox + (q[0] - ox) * f, oy + (q[1] - oy) * f]; });
   sel.forEach(function (s) {
     if (s.type === 'pen') {
       s.pts = s.pts.map(function (q) { return keepPr(q, ox + (q[0] - ox) * f, oy + (q[1] - oy) * f); });
@@ -2570,6 +2574,7 @@ function selRotate() { // 選択したものを右に90度回す（文字は位�
   if (!sel) { alert('先になげなわで選択してください'); return; }
   activate(cur);
   snapshot();
+  selPoly = null; // 回すと囲みの線は合わなくなるので、消す
   var b = selBox(), cx = b.x + b.w / 2, cy = b.y + b.h / 2;
   function rot(x, y) { return [cx - (y - cy), cy + (x - cx)]; }
   sel.forEach(function (s) {
