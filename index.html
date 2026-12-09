@@ -50,6 +50,14 @@ body.edit #tools,body.edit #opts{display:flex}
 .bar.vert .tg{flex-direction:column}
 .bar.vert .tg > *{margin-right:0;margin-bottom:4px}
 .bar.vert .grip{width:100%;height:20px}
+/* 縦並びの設定の段：色は格子に、太さのつまみは短く、ラベルは上に */
+.bar.vert #swatches{display:grid;grid-template-columns:repeat(4,28px);gap:4px;justify-content:center}
+.bar.vert .sw{margin:0}
+.bar.vert input[type=range]{width:96px !important}
+.bar.vert select{width:104px;font-size:11px}
+.bar.vert .tg{width:100%;align-items:center;border-top:1px solid #777;padding-top:4px}
+.bar.vert .tg > .sep{display:none}
+.bar.vert button{max-width:104px}
 /* 文字を隠して、アイコンだけで並べる */
 #tools.icons .tn{display:none}
 #tools.icons .tb{height:42px;width:46px}
@@ -382,8 +390,8 @@ window.onerror = function (msg, src, line) {
 <!-- PDFの部品は、このサイト自身に置いたものを読む（外部のサーバーに頼らないため）。古いSafari（iOS 12など）でも動く legacy ビルド -->
 <script src="lib/pdfjs/pdf.min.js"></script>
 <script src="lib/pdf-lib/pdf-lib.min.js"></script>
-<script src="lib/goodnotes-import.js?v=56"></script>
-<script src="lib/goodnotes-export.js?v=56"></script>
+<script src="lib/goodnotes-import.js?v=57"></script>
+<script src="lib/goodnotes-export.js?v=57"></script>
 <script>
 if (typeof pdfjsLib === 'undefined') throw new Error('PDF.jsを読み込めませんでした。通信を確認してください');
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdfjs/pdf.worker.min.js';
@@ -393,7 +401,7 @@ var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
 var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
-var APP_VERSION = '56';
+var APP_VERSION = '57';
 var PDFJS_BASE = window.location.href.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + 'lib/pdfjs/'; // 完全なアドレスにする（PDFの部品は別の場所で動くため）
 // PDFを開く。フォントが埋め込まれていないPDF（日本語の小さな文字など）も表示できるように、
 // 文字コード表（CMap）と標準フォントの置き場所を渡す
@@ -1300,38 +1308,70 @@ function setupFloat(id, dir) {
 }
 setupFloat('fPrev', -1); setupFloat('fNext', 1);
 // ツールバーを好きな場所へ：保存した場所（画面に対する割合）に置く。元に戻すと、いつもの上・下の段に戻る
-var BAR_W = function () { return prefs.vert ? 124 : Math.min(window.innerWidth - 8, 560); };
+var BAR_V_W = 124;
+function barW(v) { return v ? BAR_V_W : Math.min(window.innerWidth - 8, 560); }
+// バーの位置：prefs.bars[k] = [横の割合, 縦の割合, 縦並びか]。なければ、いつもの上・下の段
+function placeBar(el, v, x, y) {
+  var w = barW(v);
+  x = Math.max(0, Math.min(window.innerWidth - w - 4, x)); y = Math.max(0, Math.min(window.innerHeight - 50, y));
+  el.classList.toggle('vert', !!v); el.classList.add('floating');
+  el.style.width = w + 'px'; el.style.left = x + 'px'; el.style.top = y + 'px';
+}
 function applyBars() {
   ['tools', 'opts'].forEach(function (k) {
     var el = document.getElementById(k), g = prefs.bars && prefs.bars[k];
     if (!g) { el.classList.remove('floating', 'vert'); el.style.left = el.style.top = el.style.width = ''; return; }
-    var w = BAR_W(), x = Math.max(0, Math.min(window.innerWidth - w - 4, g[0] * window.innerWidth)), y = Math.max(0, Math.min(window.innerHeight - 50, g[1] * window.innerHeight));
-    el.classList.toggle('vert', !!prefs.vert); el.classList.add('floating'); el.style.width = w + 'px'; el.style.left = x + 'px'; el.style.top = y + 'px';
+    placeBar(el, !!g[2], g[0] * window.innerWidth, g[1] * window.innerHeight);
   });
+}
+// プリセット：元の位置 → 左端（縦） → 右端（縦） → 元の位置 …（⠿をタップするたびに切り替わる）
+function barPreset(k) {
+  var g = prefs.bars && prefs.bars[k];
+  if (!g) return 0;
+  if (g[2] && g[0] < 0.5) return 1;
+  if (g[2]) return 2;
+  return 3; // 自由な場所
+}
+function cycleBar(k) {
+  var n = (barPreset(k) + 1) % 3; // 自由な場所のあとは「左端」
+  prefs.bars = prefs.bars || {};
+  if (n === 0) { delete prefs.bars[k]; if (!Object.keys(prefs.bars).length) prefs.bars = null; }
+  else {
+    var other = k === 'tools' ? 'opts' : 'tools', og = prefs.bars && prefs.bars[other], off = (og && og[2] && ((n === 1) === (og[0] < 0.5))) ? (BAR_V_W + 8) / window.innerWidth : 0; // もう一つの縦バーと重ならないように
+    var x = n === 1 ? off : (window.innerWidth - BAR_V_W - 4) / window.innerWidth - off;
+    prefs.bars[k] = [x, (k === 'tools' ? 56 : 70) / window.innerHeight, true];
+  }
+  applyBars(); scheduleSave();
 }
 function setupBar(k) {
   var el = document.getElementById(k), g = el.querySelector('.grip'), st = null;
   function pt(e) { var t = e.touches ? (e.touches[0] || e.changedTouches[0]) : e; return [t.clientX, t.clientY]; }
-  function down(e) { e.preventDefault(); e.stopPropagation(); var p = pt(e), r = el.getBoundingClientRect(); st = { dx: p[0] - r.left, dy: p[1] - r.top, x: p[0], y: p[1], moved: false }; }
+  function down(e) { e.preventDefault(); e.stopPropagation(); var p = pt(e), r = el.getBoundingClientRect(); st = { dx: p[0] - r.left, dy: p[1] - r.top, x: p[0], y: p[1], moved: false, v: false, side: 0, timer: 0, last: p }; }
+  function render() {
+    var p = st.last, w = barW(st.v), x = st.v && st.side ? (st.side < 0 ? 0 : window.innerWidth - w - 4) : p[0] - st.dx;
+    placeBar(el, st.v, x, p[1] - st.dy);
+  }
   function move(e) {
     if (!st) return;
     e.preventDefault();
-    var p = pt(e);
-    if (!st.moved && Math.hypot(p[0] - st.x, p[1] - st.y) < 8) return; // 少し動かしてから浮かせる（つまんだだけなら変えない）
+    var p = pt(e); st.last = p;
+    if (!st.moved && Math.hypot(p[0] - st.x, p[1] - st.y) < 8) return; // 少し動かしてから浮かせる（タップだけなら動かさない）
     st.moved = true;
-    var w = BAR_W(), x = Math.max(0, Math.min(window.innerWidth - w - 4, p[0] - st.dx)), y = Math.max(0, Math.min(window.innerHeight - 50, p[1] - st.dy));
-    el.classList.toggle('vert', !!prefs.vert); el.classList.add('floating'); el.style.width = w + 'px'; el.style.left = x + 'px'; el.style.top = y + 'px';
+    var side = p[0] < 36 ? -1 : (p[0] > window.innerWidth - 36 ? 1 : 0); // 画面の左右の端に指が触れているか
+    if (side !== st.side) { clearTimeout(st.timer); st.side = side; if (!side) st.v = false; else st.timer = setTimeout(function () { if (st && st.side === side) { st.v = true; render(); } }, 1000); } // 1秒触れたままで、縦並びに
+    render();
   }
   function up(e) {
     if (!st) return;
-    e.preventDefault();
-    if (st.moved) { prefs.bars = prefs.bars || {}; prefs.bars[k] = [parseFloat(el.style.left) / window.innerWidth, parseFloat(el.style.top) / window.innerHeight]; scheduleSave(); }
+    e.preventDefault(); clearTimeout(st.timer);
+    if (st.moved) { prefs.bars = prefs.bars || {}; prefs.bars[k] = [parseFloat(el.style.left) / window.innerWidth, parseFloat(el.style.top) / window.innerHeight, st.v]; scheduleSave(); }
+    else cycleBar(k);
     st = null;
   }
   g.addEventListener('touchstart', down, { passive: false });
   g.addEventListener('touchmove', move, { passive: false });
   g.addEventListener('touchend', up, { passive: false });
-  g.addEventListener('touchcancel', function () { st = null; });
+  g.addEventListener('touchcancel', function () { if (st) clearTimeout(st.timer); st = null; });
   g.addEventListener('mousedown', down);
   window.addEventListener('mousemove', move);
   window.addEventListener('mouseup', up);
@@ -1362,7 +1402,7 @@ function toolEdOpen() {
     var k = el.getAttribute('data-k'), svg = el.querySelector('svg');
     if (svg) h += '<button class="te ' + (prefs.hideT && prefs.hideT[k] ? 'off' : 'on') + '" onclick="toolEdToggle(\'' + k + '\',this)" aria-label="' + k + '">' + svg.outerHTML + '</button>';
   });
-  h += '<button class="te ' + (prefs.vert ? 'on' : 'off') + '" onclick="toolEdVert(this)" aria-label="縦表示">⇅</button>';
+  h += '<button class="te" onclick="cycleBar(\'tools\')" aria-label="縦表示・位置">⇅</button>';
   h += '<button class="te ' + (prefs.iconsOnly ? 'on' : 'off') + '" onclick="toolEdIcons(this)" aria-label="文字を隠す">Aa</button>';
   h += '<button class="te" onclick="toolEdClose()" aria-label="閉じる">✕</button>';
   box.innerHTML = h; box.style.display = 'grid';
@@ -1374,7 +1414,6 @@ function toolEdToggle(k, btn) {
   if (prefs.hideT[k] && tool === k) setTool('pen');
   applyTools(); scheduleSave();
 }
-function toolEdVert(btn) { prefs.vert = !prefs.vert; btn.className = 'te ' + (prefs.vert ? 'on' : 'off'); applyBars(); scheduleSave(); }
 function toolEdIcons(btn) { prefs.iconsOnly = !prefs.iconsOnly; btn.className = 'te ' + (prefs.iconsOnly ? 'on' : 'off'); applyTools(); scheduleSave(); }
 // 表示は3通り：縦スクロール → 1ページずつ → 横スクロール → 縦スクロール…と順に切り替える
 var VIEW_LABEL = { scroll: '縦スクロール', single: '1ページずつ', hscroll: '横スクロール' }, VIEW_NEXT = { scroll: 'single', single: 'hscroll', hscroll: 'scroll' };
