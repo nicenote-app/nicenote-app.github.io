@@ -261,7 +261,8 @@ body.dark .cell.sel{background:#34507a}
   <button class="tb" id="t_sticker" data-k="sticker" onclick="setTool('sticker')"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6-5.3-3-5.3 3 1.2-6L3.4 9.3l6-.7z"/></svg>ステッカー</button>
   <button class="tb" id="t_link" data-k="link" onclick="setTool('link')"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>リンク</button>
   <button class="tb" id="t_eraser" data-k="eraser" onclick="setTool('eraser')"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15l9-10 6 5-8 10H9z"/><path d="M10 10l6 5M4 20h17"/></svg>消しゴム</button>
-  <button class="tb" id="t_lasso" data-k="lasso" onclick="setTool('lasso')"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="9" rx="9" ry="6" stroke-dasharray="3 2.5"/><path d="M8 14c-2 3 0 6 4 6"/></svg>選択</button>
+  <button class="tb" id="t_lasso" data-k="lasso" onclick="setTool('lasso')"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="9" rx="9" ry="6" stroke-dasharray="3 2.5"/><path d="M8 14c-2 3 0 6 4 6"/></svg>投げ縄</button>
+  <button class="tb" id="t_lassoR" data-k="lassoR" onclick="setTool('lassoR')"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="13" rx="1" stroke-dasharray="3 2.5"/></svg>四角</button>
   <label class="tb" data-k="image"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="1"/><path d="M3 16l5-5 4 4 3-3 6 5"/><circle cx="15.5" cy="9.5" r="1.3"/></svg>画像<input type="file" id="imgFile" accept="image/*" style="display:none"></label>
   <span class="tg" data-k="undo"><span class="sep"></span>
     <button class="tb" onclick="undo()"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5L3 10l5 5M3 10h11a5 5 0 010 10h-4"/></svg>戻す</button>
@@ -288,7 +289,7 @@ body.dark .cell.sel{background:#34507a}
     <option value="release">図形：指を離すと整える</option>
     <option value="off">図形：整えない</option>
   </select><span class="sep"></span></span>
-  <span class="tg og" data-for="lasso">
+  <span class="tg og" data-for="lasso lassoR">
     <button onclick="selDelete()">削除</button>
     <button onclick="selCopy()">コピー</button>
     <button onclick="selPaste()">貼り付け</button>
@@ -296,9 +297,9 @@ body.dark .cell.sel{background:#34507a}
     <button onclick="selCrop()">切り抜き</button>
     <span class="sep"></span></span>
   <span class="tg og" data-for="text"><span class="lbl" title="ページをタップして入力">👆</span><span class="sep"></span></span>
-  <span class="tg og" data-for="pen hl shape text lasso"><span id="swatches"></span><button onclick="togglePicker()" title="色を追加" aria-label="色を追加">🎨</button></span>
-  <span class="tg og" data-for="pen hl shape eraser lasso"><span class="lbl" id="wLbl" title="太さ"></span><input type="range" id="rWidth" min="1" max="24" step="0.5" value="2.5" oninput="widthPx=Number(this.value);applySel('w')" onchange="applySelDone()"></span>
-  <span class="tg og" data-for="text lasso"><span class="lbl" title="文字の大きさ"><svg viewBox="0 0 26 24" width="26" height="24" fill="currentColor"><text x="0" y="18" font-size="17" font-family="sans-serif">A</text><text x="15" y="20" font-size="11" font-family="sans-serif">a</text></svg></span><input type="range" id="rText" min="10" max="60" step="1" value="18" oninput="textPx=Number(this.value);applySel('t')" onchange="applySelDone()"></span>
+  <span class="tg og" data-for="pen hl shape text lasso lassoR"><span id="swatches"></span><button onclick="togglePicker()" title="色を追加" aria-label="色を追加">🎨</button></span>
+  <span class="tg og" data-for="pen hl shape eraser lasso lassoR"><span class="lbl" id="wLbl" title="太さ"></span><input type="range" id="rWidth" min="1" max="24" step="0.5" value="2.5" oninput="widthPx=Number(this.value);applySel('w')" onchange="applySelDone()"></span>
+  <span class="tg og" data-for="text lasso lassoR"><span class="lbl" title="文字の大きさ"><svg viewBox="0 0 26 24" width="26" height="24" fill="currentColor"><text x="0" y="18" font-size="17" font-family="sans-serif">A</text><text x="15" y="20" font-size="11" font-family="sans-serif">a</text></svg></span><input type="range" id="rText" min="10" max="60" step="1" value="18" oninput="textPx=Number(this.value);applySel('t')" onchange="applySelDone()"></span>
 </div>
 <div id="hint"></div>
 <div id="side">
@@ -390,8 +391,8 @@ window.onerror = function (msg, src, line) {
 <!-- PDFの部品は、このサイト自身に置いたものを読む（外部のサーバーに頼らないため）。古いSafari（iOS 12など）でも動く legacy ビルド -->
 <script src="lib/pdfjs/pdf.min.js"></script>
 <script src="lib/pdf-lib/pdf-lib.min.js"></script>
-<script src="lib/goodnotes-import.js?v=58"></script>
-<script src="lib/goodnotes-export.js?v=58"></script>
+<script src="lib/goodnotes-import.js?v=59"></script>
+<script src="lib/goodnotes-export.js?v=59"></script>
 <script>
 if (typeof pdfjsLib === 'undefined') throw new Error('PDF.jsを読み込めませんでした。通信を確認してください');
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdfjs/pdf.worker.min.js';
@@ -401,7 +402,7 @@ var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
 var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
-var APP_VERSION = '58';
+var APP_VERSION = '59';
 var PDFJS_BASE = window.location.href.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + 'lib/pdfjs/'; // 完全なアドレスにする（PDFの部品は別の場所で動くため）
 // PDFを開く。フォントが埋め込まれていないPDF（日本語の小さな文字など）も表示できるように、
 // 文字コード表（CMap）と標準フォントの置き場所を渡す
@@ -466,7 +467,7 @@ var mode = 'read';
 var tool = 'pen', eraseMode = 'stroke', color = '#000000', hlColor = '#ffff00';
 var widthPx = 2.5, textPx = 18, shapeKind = 'line';
 var current = null, displayW = 1, displayH = 1, dctx = null, saveTimer = null;
-var sel = null, lassoPts = null, moving = null, scaling = null, cropping = null, clipboard = null, selSnap = false;
+var lassoStart = null, sel = null, lassoPts = null, moving = null, scaling = null, cropping = null, clipboard = null, selSnap = false;
 var selPages = {}, panelToken = 0, thumbBase = {};
 
 var stage = document.getElementById('stage');
@@ -489,7 +490,7 @@ function setMode(m) {
 }
 function setTool(t) {
   tool = t;
-  ['pen', 'hl', 'shape', 'text', 'pencil', 'fountain', 'tape', 'sticker', 'link', 'eraser', 'lasso'].forEach(function (k) {
+  ['pen', 'hl', 'shape', 'text', 'pencil', 'fountain', 'tape', 'sticker', 'link', 'eraser', 'lasso', 'lassoR'].forEach(function (k) {
     document.getElementById('t_' + k).className = 'tb' + ((k === t) ? ' on' : '');
   });
   if (t === 'sticker') openSticker(); else closeSticker();
@@ -2427,7 +2428,8 @@ function recognise(st) {
 }
 
 // ---------- なげなわ（選択・移動・拡大縮小・回転・切り抜き） ----------
-function clearSel() { sel = null; lassoPts = null; moving = null; scaling = null; cropping = null; }
+function isLasso() { return tool === 'lasso' || tool === 'lassoR'; }
+function clearSel() { sel = null; lassoPts = null; lassoStart = null; moving = null; scaling = null; cropping = null; }
 var HANDLE = 16; // 拡大縮小つまみの大きさ
 function selBox() {
   if (!sel || !sel.length) return null;
@@ -2451,6 +2453,7 @@ function drawLassoOverlay(pg) {
   if (lassoPts && lassoPts.length > 1) {
     c.beginPath(); c.moveTo(lassoPts[0][0] * pg.w, lassoPts[0][1] * pg.h);
     for (var i = 1; i < lassoPts.length; i++) c.lineTo(lassoPts[i][0] * pg.w, lassoPts[i][1] * pg.h);
+    if (tool === 'lassoR') c.closePath();
     c.stroke();
   }
   var b = selBox();
@@ -2475,6 +2478,40 @@ function inPolygon(poly, x, y) {
   }
   return inside;
 }
+function rectPoly(a, b) { return [[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]]]; }
+// フリーハンドの投げ縄：線が範囲の境をまたぐときは、そこで切って、中の部分だけを選ぶ（外の部分はその場に残る）
+function cutByLasso(list, poly) {
+  var out = [], selected = [], changed = false;
+  function piece(s, pts) { var n = {}; for (var k in s) if (k !== 'pts') n[k] = s[k]; n.pts = pts; return n; }
+  list.forEach(function (s) {
+    if (s.type !== 'pen') {
+      var b = itemBox(s);
+      if (inPolygon(poly, (b.x + b.w / 2) / displayW, (b.y + b.h / 2) / displayH)) selected.push(s);
+      out.push(s); return;
+    }
+    var fl = s.pts.map(function (q) { return inPolygon(poly, q[0], q[1]); }), n = 0;
+    fl.forEach(function (f) { if (f) n++; });
+    if (!n) { out.push(s); return; }
+    if (n === fl.length || s.pts.length < 8) { // 全部が中、または点の少ない線（整えた直線など）は切らずに、半分より多く囲まれていれば選ぶ
+      if (n > fl.length / 2) selected.push(s);
+      out.push(s); return;
+    }
+    var runs = [], inRun = [], cur = [s.pts[0]], curIn = fl[0];
+    for (var i = 1; i < fl.length; i++) { // 中・外が変わるところで、線を切る
+      if (fl[i] !== curIn) { runs.push(cur); inRun.push(curIn); cur = [s.pts[i]]; curIn = fl[i]; }
+      else cur.push(s.pts[i]);
+    }
+    runs.push(cur); inRun.push(curIn);
+    changed = true;
+    runs.forEach(function (r, j) { var pc = piece(s, r); out.push(pc); if (inRun[j]) selected.push(pc); });
+  });
+  if (changed) {
+    snapshot(); // 切ったことも、元に戻せるように
+    list.length = 0; out.forEach(function (x) { list.push(x); });
+    scheduleSave();
+  }
+  return selected.length ? selected : null;
+}
 function finishLasso() {
   var poly = lassoPts, list = curStrokes();
   lassoPts = null; sel = null;
@@ -2486,6 +2523,8 @@ function finishLasso() {
     for (var i = list.length - 1; i >= 0; i--) {
       if (boxHit(list[i], px, py)) { sel = [list[i]]; break; }
     }
+  } else if (tool === 'lasso') {
+    sel = cutByLasso(list, poly); // フリーハンド：囲んだ範囲の中の線だけを、書いたままの形で切り出す
   } else {
     sel = list.filter(function (s) {
       if (s.type !== 'pen') {
@@ -2664,7 +2703,7 @@ stage.addEventListener('touchstart', function (e) {
     curStrokes().push({ type: 'text', color: '#000000', size: 0.1, x: p[0] - 0.05, y: p[1] - 0.05, text: stickerChoice });
     redrawStrokes(); scheduleSave(); return;
   }
-  if (tool === 'lasso') {
+  if (isLasso()) {
     if (cropping) { cropping.start = [px, py]; cropping.rect = null; return; }
     var b = selBox(), hr = handleRect();
     if (hr && px >= hr.x - 12 && px <= hr.x + hr.w + 12 && py >= hr.y - 12 && py <= hr.y + hr.h + 12) {
@@ -2673,7 +2712,7 @@ stage.addEventListener('touchstart', function (e) {
     } else if (b && px >= b.x - 10 && px <= b.x + b.w + 10 && py >= b.y - 10 && py <= b.y + b.h + 10) {
       snapshot(); moving = { last: p, moved: false }; // 枠の中：移動
     } else {
-      sel = null; lassoPts = [p]; // 枠の外：新しく囲む
+      sel = null; lassoPts = [p]; lassoStart = p; // 枠の外：新しく囲む
     }
     redrawStrokes();
     return;
@@ -2701,7 +2740,7 @@ stage.addEventListener('touchmove', function (e) {
   if (!t) return;
   e.preventDefault();
   var p = pos(t);
-  if (tool === 'lasso') {
+  if (isLasso()) {
     if (cropping && cropping.start) {
       var ib = itemBox(cropping.item), sx = cropping.start[0], sy = cropping.start[1], qx = p[0] * displayW, qy = p[1] * displayH;
       var rx0 = Math.max(ib.x, Math.min(sx, qx)), ry0 = Math.max(ib.y, Math.min(sy, qy));
@@ -2715,7 +2754,7 @@ stage.addEventListener('touchmove', function (e) {
     } else if (moving) {
       moveSel(p[0] - moving.last[0], p[1] - moving.last[1]);
       moving.last = p; moving.moved = true;
-    } else if (lassoPts) lassoPts.push(p);
+    } else if (lassoPts) { if (tool === 'lassoR') lassoPts = rectPoly(lassoStart, p); else lassoPts.push(p); }
     redrawStrokes();
     return;
   }
@@ -2748,7 +2787,7 @@ stage.addEventListener('touchmove', function (e) {
 function endTouch(e) {
   if (activeId === null || !findTouch(e.changedTouches, activeId)) return;
   activeId = null;
-  if (tool === 'lasso') {
+  if (isLasso()) {
     if (cropping) { if (cropping.start) applyCrop(); }
     else if (scaling) { if (!scaling.moved) hist().undo.pop(); else scheduleSave(); scaling = null; }
     else if (moving) { if (!moving.moved) hist().undo.pop(); else scheduleSave(); moving = null; }
