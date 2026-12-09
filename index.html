@@ -391,8 +391,8 @@ window.onerror = function (msg, src, line) {
 <!-- PDFの部品は、このサイト自身に置いたものを読む（外部のサーバーに頼らないため）。古いSafari（iOS 12など）でも動く legacy ビルド -->
 <script src="lib/pdfjs/pdf.min.js"></script>
 <script src="lib/pdf-lib/pdf-lib.min.js"></script>
-<script src="lib/goodnotes-import.js?v=60"></script>
-<script src="lib/goodnotes-export.js?v=60"></script>
+<script src="lib/goodnotes-import.js?v=61"></script>
+<script src="lib/goodnotes-export.js?v=61"></script>
 <script>
 if (typeof pdfjsLib === 'undefined') throw new Error('PDF.jsを読み込めませんでした。通信を確認してください');
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdfjs/pdf.worker.min.js';
@@ -402,7 +402,7 @@ var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
 var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
-var APP_VERSION = '60';
+var APP_VERSION = '61';
 var PDFJS_BASE = window.location.href.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + 'lib/pdfjs/'; // 完全なアドレスにする（PDFの部品は別の場所で動くため）
 // PDFを開く。フォントが埋め込まれていないPDF（日本語の小さな文字など）も表示できるように、
 // 文字コード表（CMap）と標準フォントの置き場所を渡す
@@ -2441,8 +2441,14 @@ function selBox() {
   });
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 }
+function polyBox() { // 囲んだ線の外枠（ピクセル）
+  if (!selPoly || selPoly.length < 3) return null;
+  var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  selPoly.forEach(function (q) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); });
+  return { x: x0 * displayW, y: y0 * displayH, w: (x1 - x0) * displayW, h: (y1 - y0) * displayH };
+}
 function handleRect() {
-  var b = selBox();
+  var b = polyBox() || selBox(); // 囲んだ線があるときは、その右下に出す
   if (!b) return null;
   return { x: b.x + b.w + 6 - HANDLE / 2, y: b.y + b.h + 6 - HANDLE / 2, w: HANDLE, h: HANDLE };
 }
@@ -2463,7 +2469,7 @@ function drawLassoOverlay(pg) {
   }
   var b = selBox();
   if (b) {
-    c.strokeRect(b.x - 6, b.y - 6, b.w + 12, b.h + 12);
+    if (!selPoly) c.strokeRect(b.x - 6, b.y - 6, b.w + 12, b.h + 12); // 囲んだ線があるときは、四角の枠は出さない（線が混ざって見にくいため）
     var h = handleRect();
     c.setLineDash([]); c.fillStyle = '#2060e0';
     c.fillRect(h.x, h.y, h.w, h.h); // 右下のつまみ
@@ -2713,8 +2719,8 @@ stage.addEventListener('touchstart', function (e) {
     var b = selBox(), hr = handleRect();
     if (hr && px >= hr.x - 12 && px <= hr.x + hr.w + 12 && py >= hr.y - 12 && py <= hr.y + hr.h + 12) {
       snapshot(); // つまみ：枠の左上を原点に拡大縮小
-      scaling = { ox: (b.x - 6) / displayW, oy: (b.y - 6) / displayH, last: p, moved: false };
-    } else if (b && px >= b.x - 10 && px <= b.x + b.w + 10 && py >= b.y - 10 && py <= b.y + b.h + 10) {
+      var ob = polyBox(); scaling = ob ? { ox: ob.x / displayW, oy: ob.y / displayH, last: p, moved: false } : { ox: (b.x - 6) / displayW, oy: (b.y - 6) / displayH, last: p, moved: false };
+    } else if ((b && px >= b.x - 10 && px <= b.x + b.w + 10 && py >= b.y - 10 && py <= b.y + b.h + 10) || (polyBox() && px >= polyBox().x - 10 && px <= polyBox().x + polyBox().w + 10 && py >= polyBox().y - 10 && py <= polyBox().y + polyBox().h + 10)) {
       snapshot(); moving = { last: p, moved: false }; // 枠の中：移動
     } else {
       sel = null; lassoPts = [p]; lassoStart = p; // 枠の外：新しく囲む
