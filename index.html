@@ -177,6 +177,45 @@ body.dark #contact textarea,body.dark #contact select,body.dark #contact input,b
 .cell canvas{width:110px;background:#fff;box-shadow:0 0 3px rgba(0,0,0,.4);display:block;margin:0 auto 3px}
 .cell button{font-size:12px;padding:3px 8px}
 #settings h3{margin:18px 0 6px;font-size:15px}
+/* 設定画面：カード・スイッチ・選択ボタン */
+#settings{padding:0 14px 40px}
+#settings .st-hd{position:-webkit-sticky;position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;margin:0 -14px;padding:10px 14px;background:#f4f4f4;font-size:18px}
+#settings .st-hd button{margin:0;width:44px;height:44px;border-radius:22px;font-size:20px;border:1px solid #ccc}
+#settings .st-card{margin:0 0 14px;background:#fff;border-radius:14px;padding:2px 14px 6px;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+#settings .st-ct{display:flex;align-items:center;font-size:15px;font-weight:bold;padding:12px 0 4px;color:#333}
+#settings .st-ct .st-ic{margin-right:8px}
+#settings .st-row{display:flex;align-items:center;min-height:50px;border-bottom:1px solid #eee;font-size:15px}
+#settings .st-row:last-child{border-bottom:0}
+#settings .st-ic{display:inline-flex;align-items:center;justify-content:center;width:30px;font-size:20px;flex:none;margin-right:6px}
+#settings .st-ic svg{width:22px;height:22px}
+#settings .st-lb{flex:1;min-width:0}
+#settings .st-sub{padding:2px 0 10px;font-size:13px}
+#settings .st-seg{display:flex;flex-wrap:wrap;margin:6px 0 10px}
+#settings .st-seg button{margin:0 8px 8px 0;min-height:40px;padding:6px 14px;border:1px solid #aaa;border-radius:20px;font-size:14px;background:#fff;color:#222}
+#settings .st-seg button.on{background:#2060e0;border-color:#2060e0;color:#fff}
+#settings .swt{position:relative;flex:none;width:52px;height:32px;margin:0 !important;padding:0 !important;border:0 !important;border-radius:16px;background:#ccc !important}
+#settings .swt i{position:absolute;top:2px;left:2px;width:28px;height:28px;border-radius:14px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.4);-webkit-transition:left .15s;transition:left .15s}
+#settings .swt.on{background:#34c759 !important}
+#settings .swt.on i{left:22px}
+#settings .st-btn{min-height:44px;margin:6px 8px 6px 0;padding:6px 14px;border:1px solid #aaa;border-radius:10px;font-size:14px}
+#settings .st-main{background:#2060e0 !important;border-color:#2060e0;color:#fff !important}
+#settings .st-danger{color:#d00 !important;border-color:#d00}
+#settings .st-mv{width:40px;height:40px;margin:0 0 0 6px;padding:0;border:1px solid #bbb;border-radius:10px;font-size:16px;flex:none}
+#settings .st-hint summary{display:inline-block;font-size:13px;color:#2060e0;padding:6px 0;outline:none}
+#settings .st-hint p{margin:2px 0 10px;font-size:13px;line-height:1.6;color:#666}
+#settings .st-name{display:block;font-size:13px;color:#666;margin:2px 0 4px}
+body.dark #settings .st-hd{background:#2a2a2a}
+body.dark #settings .st-card{background:#3a3a3a;box-shadow:none}
+body.dark #settings .st-ct{color:#eee}
+body.dark #settings .st-row{border-color:#4a4a4a}
+body.dark #settings .st-seg button{background:#555;border-color:#777;color:#fff}
+body.dark #settings .st-seg button.on{background:#2060e0;border-color:#2060e0}
+body.dark #settings .swt{background:#777 !important}
+body.dark #settings .swt.on{background:#34c759 !important}
+body.dark #settings .st-hint p,body.dark #settings .st-name{color:#bbb}
+body.dark #settings .st-hint summary{color:#7cb8ff}
+body.dark #settings .st-main{background:#2060e0 !important}
+body.dark #settings .st-danger{color:#ff6b6b !important;border-color:#ff6b6b}
 #settings .sw.on{border-color:#2060e0 !important}
 .srow{padding:3px 0}
 .sname{display:inline-block;width:150px}
@@ -391,8 +430,8 @@ window.onerror = function (msg, src, line) {
 <!-- PDFの部品は、このサイト自身に置いたものを読む（外部のサーバーに頼らないため）。古いSafari（iOS 12など）でも動く legacy ビルド -->
 <script src="lib/pdfjs/pdf.min.js"></script>
 <script src="lib/pdf-lib/pdf-lib.min.js"></script>
-<script src="lib/goodnotes-import.js?v=69"></script>
-<script src="lib/goodnotes-export.js?v=69"></script>
+<script src="lib/goodnotes-import.js?v=70"></script>
+<script src="lib/goodnotes-export.js?v=70"></script>
 <script>
 if (typeof pdfjsLib === 'undefined') throw new Error('PDF.jsを読み込めませんでした。通信を確認してください');
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdfjs/pdf.worker.min.js';
@@ -402,7 +441,7 @@ var HL_COLORS = ['#ffff00', '#7cfc00', '#ff8c00', '#00e5ff', '#ff69b4'];
 var BLANK_W = 595, BLANK_H = 842; // A4（PDFの単位）
 var DPR = Math.min(window.devicePixelRatio || 1, 2);
 var MAXPX = 4000000; // 1枚のキャンバスの最大画素数（メモリ対策）
-var APP_VERSION = '69';
+var APP_VERSION = '70';
 var PDFJS_BASE = window.location.href.replace(/[?#].*$/, '').replace(/[^\/]*$/, '') + 'lib/pdfjs/'; // 完全なアドレスにする（PDFの部品は別の場所で動くため）
 // PDFを開く。フォントが埋め込まれていないPDF（日本語の小さな文字など）も表示できるように、
 // 文字コード表（CMap）と標準フォントの置き場所を渡す
@@ -610,55 +649,67 @@ function toggleSettings() {
   if (p.style.display === 'block') { p.style.display = 'none'; return; }
   renderSettings(); p.style.display = 'block';
 }
+function stIcon(k) { // 道具バーと同じ絵を使う
+  var el = document.querySelector('#tools [data-k="' + k + '"] svg');
+  return el ? el.outerHTML : (k === 'undo' ? '↶' : '•');
+}
+function stCard(icon, title, body) { return '<div class="st-card"><div class="st-ct"><span class="st-ic">' + icon + '</span>' + title + '</div>' + body + '</div>'; }
+function stRow(icon, label, ctl) { return '<div class="st-row"><span class="st-ic">' + icon + '</span><span class="st-lb">' + label + '</span>' + ctl + '</div>'; }
+function stSwitch(on, fn) { return '<button class="swt' + (on ? ' on' : '') + '" role="switch" aria-checked="' + (on ? 'true' : 'false') + '" onclick="' + fn + '"><i></i></button>'; }
+function stSeg(list, cur, fn) { // list: [[値, 表示]]。fn: 値からonclickの中身を作る
+  return '<div class="st-seg">' + list.map(function (o) { return '<button class="' + (o[0] === cur ? 'on' : '') + '" onclick="' + fn(o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div>';
+}
+function stHint(txt) { return '<details class="st-hint"><summary>ⓘ くわしく</summary><p>' + txt + '</p></details>'; }
+function setPrefTo(k, v) { if (!!prefs[k] !== v) setPref(k); }
 function renderSettings() {
   var nb = notebooks[active], pa = paperOf(nb);
   function sws(list, selc, fn) {
-    return list.map(function (c) {
+    return '<div class="st-seg">' + list.map(function (c) {
       return '<button class="sw' + (selc === c ? ' on' : '') + '" style="background:' + c + '" onclick="' + fn + '(\'' + c + '\')"></button>';
-    }).join('');
+    }).join('') + '</div>';
   }
+  var palmNow = prefs.palm || 'off', palmTxt = { off: 'そのまま書けます', palm: '書いている間、手のひらなどのタッチを無視します', pencil: 'Apple Pencilだけで書きます。指はスクロール' };
+  var patIcon = { none: '□', grid: '▦', line: '☰', dot: '⁙' };
   document.getElementById('settings').innerHTML =
-    '<button onclick="toggleSettings()">閉じる</button>' +
-    '<h3>アプリの更新</h3>' +
-    '<div>今のバージョン：' + APP_VERSION + '</div>' +
-    '<button onclick="updateApp()">最新版に更新する（オンラインで押してください）</button>' +
-    '<h3>表示</h3>' +
-    '<button onclick="setPref(\'dark\')">ダークモード：' + (prefs.dark ? 'オン' : 'オフ') + '</button>' +
-    '<button onclick="togglePdark()">ページの白黒反転：' + (prefs.pdark ? 'オン' : 'オフ') + '</button>' +
-    '<button onclick="setPref(\'bottom\')">ツールバーの位置：' + (prefs.bottom ? '下' : '上') + '</button>' +
-    '<button onclick="prefs.fshow=(prefs.fshow===false);placeFloat();renderSettings();scheduleSave()">戻る・進むの丸ボタン：' + (prefs.fshow === false ? '非表示' : '表示') + '</button>' +
-    '<button onclick="prefs.fpos=null;placeFloat();scheduleSave()">丸ボタンの位置を元に戻す</button>' +
-    '<button onclick="prefs.bars=null;placeFloat();scheduleSave()">ツールバーを元の位置に戻す</button>' +
-    '<h3>PDFの書き出し</h3>' +
-    '<button onclick="prefs.flat=!prefs.flat;renderSettings();scheduleSave()">線の書き出し方：' + (prefs.flat ? '画像として焼き付ける' : '編集できる線（注釈）') + '</button>' +
-    '<div class="note">「編集できる線」は、線を1本ずつPDFの注釈として入れます。拡大してもぼやけず、注釈に対応したアプリやナイスノートで1本ずつ消せます。「焼き付ける」は、どのアプリでも同じに見える画像として入れます。文字と写真は、どちらの場合も画像として入ります。</div>' +
-    '<h3>手のひら防止</h3>' +
-    '<select onchange="prefs.palm=this.value;scheduleSave()">' + [['off', 'オフ'], ['palm', 'オン（書いている間、手や大きなタッチを無視）'], ['pencil', 'Apple Pencilでだけ書く（指はスクロール）']].map(function (o) {
-      return '<option value="' + o[0] + '"' + (prefs.palm === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
-    }).join('') + '</select>' +
-    '<h3>筆圧</h3>' +
-    '<button onclick="prefs.pressure=!prefs.pressure;renderSettings();scheduleSave()">筆圧で線の太さを変える：' + (prefs.pressure ? 'オン' : 'オフ') + '</button>' +
-    '<div class="note">オンにすると、ペンで書くとき、強く押すと太く、弱く押すと細くなります。Apple Pencilなど、筆圧を測れるペンと機種でだけ働きます（指や、筆圧のないタッチペンでは太さは変わりません）。蛍光ペンと図形には使いません。オフにしても、すでに筆圧つきで書いた線はそのままです。</div>' +
-    '<h3>道具の表示と並び順</h3>' +
-    prefs.tools.map(function (t, i) {
-      return '<div class="srow"><span class="sname">' + toolName(t.k) + '</span>' +
-        '<button onclick="toolToggle(' + i + ')">' + (t.on ? '表示中' : '非表示') + '</button>' +
-        '<button onclick="toolMove(' + i + ',-1)">↑</button><button onclick="toolMove(' + i + ',1)">↓</button></div>';
-    }).join('') +
-    '<h3>ノート「' + esc(nb.name) + '」</h3>' +
-    '<button onclick="renameNotebook();renderSettings()">名前を変更</button>' +
-    '<button onclick="deleteNotebook()">このノートを削除</button>' +
-    '<div>表紙の色（タブに表示されます）</div>' + sws(COVERS, nb.cover || COVERS[0], 'setCover') +
-    '<h3>用紙（このノートの白紙ページ）</h3>' +
-    'サイズ <select onchange="setPaper(\'size\',this.value)">' + Object.keys(SIZES).map(function (k) {
-      return '<option' + (pa.size === k ? ' selected' : '') + '>' + k + '</option>';
-    }).join('') + '</select> 向き <select onchange="setPaper(\'land\',this.value===\'1\')">' +
-    '<option value="0">縦向き</option><option value="1"' + (pa.land ? ' selected' : '') + '>横向き</option></select>' +
-    ' 罫線 <select onchange="setPaper(\'pat\',this.value)">' + PATS.map(function (o) {
-      return '<option value="' + o[0] + '"' + (safePat(pa.pat) === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
-    }).join('') + '</select>' +
-    '<div>背景色</div>' + sws(PAPERS, pa.bg, 'setPaperBg') +
-    '<p>この設定は、これから追加する白紙ページに使われます。すでにある白紙ページを変えるには、「ページ」一覧で選択して「用紙設定を適用」を押してください。PDFのページには適用されません。</p>';
+    '<div class="st-hd"><b>⚙ 設定</b><button onclick="toggleSettings()" aria-label="閉じる">✕</button></div>' +
+    stCard('🔄', 'アプリ',
+      stRow('📱', 'ナイスノート　v' + APP_VERSION, '<button class="st-btn st-main" onclick="updateApp()">最新版に更新</button>') +
+      '<div class="note st-sub">オンラインのときに押してください。メモは消えません。</div>') +
+    stCard('🎨', '表示',
+      stRow('🌙', 'ダークモード', stSwitch(prefs.dark, "setPref('dark')")) +
+      stRow('◐', 'ページの白黒反転', stSwitch(prefs.pdark, 'togglePdark()')) +
+      stRow('◀▶', '戻る・進むの丸ボタン', stSwitch(prefs.fshow !== false, "prefs.fshow=(prefs.fshow===false);placeFloat();renderSettings();scheduleSave()")) +
+      '<div class="st-row"><span class="st-ic">↕</span><span class="st-lb">ツールバーの位置</span></div>' +
+      stSeg([[false, '⬆ 上'], [true, '⬇ 下']], !!prefs.bottom, function (v) { return 'setPrefTo(\'bottom\',' + v + ')'; }) +
+      '<button class="st-btn" onclick="prefs.bars=null;placeFloat();scheduleSave()">↺ ツールバーを元の位置へ</button>' +
+      '<button class="st-btn" onclick="prefs.fpos=null;placeFloat();scheduleSave()">↺ 丸ボタンを元の位置へ</button>') +
+    stCard('✋', '手のひら防止',
+      stSeg([['off', '× オフ'], ['palm', '✋ オン'], ['pencil', '✏ ペンだけ']], palmNow, function (v) { return 'prefs.palm=\'' + v + '\';renderSettings();scheduleSave()'; }) +
+      '<div class="note st-sub">' + (palmTxt[palmNow] || palmTxt.off) + '</div>') +
+    stCard('🖊', '筆圧',
+      stRow('〰', '筆圧で線の太さを変える', stSwitch(prefs.pressure, "prefs.pressure=!prefs.pressure;renderSettings();scheduleSave()")) +
+      stHint('強く押すと太く、弱く押すと細くなります。Apple Pencilなど、筆圧を測れるペンと機種でだけ働きます（指や筆圧のないタッチペンでは変わりません）。蛍光ペンと図形には使いません。オフにしても、すでに筆圧つきで書いた線はそのままです。')) +
+    stCard('📄', 'PDFの書き出し',
+      stSeg([[false, '✎ 編集できる線'], [true, '🖼 画像にする']], !!prefs.flat, function (v) { return 'prefs.flat=' + v + ';renderSettings();scheduleSave()'; }) +
+      stHint('「編集できる線」は、線を1本ずつPDFの注釈として入れます。拡大してもぼやけず、注釈に対応したアプリやナイスノートで1本ずつ消せます。「画像にする」は、どのアプリでも同じに見える画像として入れます。文字と写真は、どちらの場合も画像として入ります。')) +
+    stCard('🧰', '道具',
+      '<div class="note st-sub">スイッチで出し入れ、↑↓で並べ替え</div>' +
+      prefs.tools.map(function (t, i) {
+        return '<div class="st-row"><span class="st-ic">' + stIcon(t.k) + '</span><span class="st-lb">' + toolName(t.k) + '</span>' +
+          stSwitch(t.on, 'toolToggle(' + i + ')') +
+          '<button class="st-mv" onclick="toolMove(' + i + ',-1)" aria-label="上へ">↑</button><button class="st-mv" onclick="toolMove(' + i + ',1)" aria-label="下へ">↓</button></div>';
+      }).join('')) +
+    stCard('📒', 'このノート',
+      '<span class="st-name">' + esc(nb.name) + '</span>' +
+      '<button class="st-btn" onclick="renameNotebook();renderSettings()">✎ 名前を変える</button>' +
+      '<div class="note">表紙の色（タブに出ます）</div>' + sws(COVERS, nb.cover || COVERS[0], 'setCover') +
+      '<button class="st-btn st-danger" onclick="deleteNotebook()">🗑 このノートを削除</button>') +
+    stCard('📐', '白紙ページの用紙',
+      '<div class="note">サイズ</div>' + stSeg(Object.keys(SIZES).map(function (k) { return [k, k]; }), pa.size, function (v) { return 'setPaper(\'size\',\'' + v + '\')'; }) +
+      '<div class="note">向き</div>' + stSeg([[false, '▯ 縦'], [true, '▭ 横']], !!pa.land, function (v) { return 'setPaper(\'land\',' + v + ')'; }) +
+      '<div class="note">罫線</div>' + stSeg(PATS.map(function (o) { return [o[0], (patIcon[o[0]] || '') + ' ' + o[1]]; }), safePat(pa.pat), function (v) { return 'setPaper(\'pat\',\'' + v + '\')'; }) +
+      '<div class="note">背景色</div>' + sws(PAPERS, pa.bg, 'setPaperBg') +
+      '<div class="note st-sub">これから足す白紙ページに使われます。今あるページは、「ページ」一覧で選んで「用紙設定を適用」。PDFには使われません。</div>');
 }
 function setPref(k) { prefs[k] = !prefs[k]; applyBodyClass(); layout(); renderSettings(); scheduleSave(); }
 function toolToggle(i) { prefs.tools[i].on = !prefs.tools[i].on; applyTools(); renderSettings(); scheduleSave(); }
